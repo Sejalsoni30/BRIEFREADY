@@ -185,75 +185,112 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
         </div>
       </header>
 
-      {/* Hero Section with Custom Document Intelligence Background */}
-      <section className="relative overflow-hidden px-6 pt-24 pb-28 border-b border-[#E2E8F0] bg-[#F8FAFC]">
+      {/* Hero Section: Two-Column Split Layout (Context Left + Illustration Right) */}
+      <section className="relative overflow-hidden px-6 pt-16 pb-20 lg:pt-20 lg:pb-24 border-b border-[#E2E8F0] bg-[#F8FAFC]">
         <DocumentIntelligenceBg />
 
-        <div className="relative z-10 mx-auto max-w-3xl text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-            className="inline-flex items-center gap-2 rounded-full border border-[#69B9AD]/40 bg-white/90 backdrop-blur-sm px-4 py-1.5 text-xs font-semibold text-[#172554] shadow-sm mb-7"
-          >
-            <span className="h-2 w-2 rounded-full bg-[#69B9AD]" />
-            Evidence-Backed Project Requirement Intelligence
-          </motion.div>
-
-          <motion.h1
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 220, damping: 24, delay: 0.05 }}
-            className="text-4xl sm:text-6xl font-bold tracking-tight text-[#172554] leading-[1.08]"
-          >
-            Turn vague requests into{' '}
-            <span className="bg-gradient-to-r from-[#3978E8] to-[#69B9AD] bg-clip-text text-transparent">
-              crystal-clear
-            </span>{' '}
-            project briefs.
-          </motion.h1>
-
-          <motion.p
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.12 }}
-            className="mx-auto mt-6 max-w-2xl text-lg text-[#64748B] leading-relaxed"
-          >
-            Transform unstructured client messages into evidence-backed requirements, actionable
-            deliverables, and the right questions before development begins.
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.2 }}
-            className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4"
-          >
-            <motion.button
-              whileHover={{ scale: 1.02, y: -1 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={onStartAnalyzing}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#3978E8] px-7 py-3.5 text-base font-semibold text-white shadow-md shadow-[#3978E8]/25 hover:bg-[#2d68d4] transition-all"
+        <div className="relative z-10 mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          {/* Left Column: Context & CTAs */}
+          <div className="lg:col-span-6 text-center lg:text-left">
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+              className="inline-flex items-center gap-2 rounded-full border border-[#69B9AD]/40 bg-white/90 backdrop-blur-sm px-4 py-1.5 text-xs font-semibold text-[#172554] shadow-sm mb-6"
             >
-              Analyze a Request
-              <ArrowRight className="h-4 w-4" />
-            </motion.button>
-            <motion.a
-              whileHover={{ scale: 1.02, y: -1 }}
-              whileTap={{ scale: 0.98 }}
-              href="#how-it-works"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-7 py-3.5 text-base font-semibold text-[#172554] shadow-sm hover:border-[#3978E8]/40 hover:bg-[#F8FAFC] transition-all"
-            >
-              Explore How It Works
-            </motion.a>
-          </motion.div>
+              <span className="h-2 w-2 rounded-full bg-[#69B9AD]" />
+              Evidence-Backed Project Requirement Intelligence
+            </motion.div>
 
-          <p className="mt-6 text-xs text-[#64748B]">
-            Core Principle:{' '}
-            <span className="font-semibold text-[#172554]">
-              Never convert an assumption into a confirmed client requirement.
-            </span>
-          </p>
+            <motion.h1
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 220, damping: 24, delay: 0.05 }}
+              className="text-4xl sm:text-5xl xl:text-[3.4rem] font-bold tracking-tight text-[#172554] leading-[1.08]"
+            >
+              Turn vague requests into{' '}
+              <span className="bg-gradient-to-r from-[#3978E8] to-[#69B9AD] bg-clip-text text-transparent">
+                crystal-clear
+              </span>{' '}
+              project briefs.
+            </motion.h1>
+
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.12 }}
+              className="mt-6 max-w-xl mx-auto lg:mx-0 text-base sm:text-lg text-[#64748B] leading-relaxed"
+            >
+              Transform unstructured client messages into evidence-backed requirements, actionable
+              deliverables, and the right questions before development begins.
+            </motion.p>
+
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.2 }}
+              className="mt-8 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3.5"
+            >
+              <motion.button
+                whileHover={{ scale: 1.02, y: -1 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={onStartAnalyzing}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#3978E8] px-6 py-3.5 text-sm sm:text-base font-semibold text-white shadow-md shadow-[#3978E8]/25 hover:bg-[#2d68d4] transition-all"
+              >
+                Analyze a Request
+                <ArrowRight className="h-4 w-4" />
+              </motion.button>
+              <motion.a
+                whileHover={{ scale: 1.02, y: -1 }}
+                whileTap={{ scale: 0.98 }}
+                href="#how-it-works"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-6 py-3.5 text-sm sm:text-base font-semibold text-[#172554] shadow-sm hover:border-[#3978E8]/40 hover:bg-[#F8FAFC] transition-all"
+              >
+                Explore How It Works
+              </motion.a>
+            </motion.div>
+
+            <p className="mt-6 text-xs text-[#64748B]">
+              Core Principle:{' '}
+              <span className="font-semibold text-[#172554]">
+                Never convert an assumption into a confirmed client requirement.
+              </span>
+            </p>
+          </div>
+
+          {/* Right Column: Light Editorial Illustration */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 200, damping: 24, delay: 0.12 }}
+            className="lg:col-span-6 relative"
+          >
+            <div className="pointer-events-none absolute -inset-4 rounded-3xl bg-gradient-to-tr from-[#3978E8]/10 via-[#69B9AD]/10 to-transparent blur-2xl" />
+
+            <div className="relative rounded-3xl border border-[#E2E8F0] bg-white/95 backdrop-blur-sm p-3 shadow-[0_20px_50px_rgba(23,37,84,0.08)]">
+              <img
+                src="/hero-brief-intelligence.jpg"
+                alt="BriefReady structured project brief intelligence illustration"
+                className="w-full h-auto rounded-2xl object-cover"
+              />
+
+              {/* Subtle Top-Left Badge */}
+              <div className="hidden sm:flex items-center gap-2 absolute -top-4 left-6 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 shadow-md">
+                <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
+                <span className="text-xs font-semibold text-[#172554]">
+                  Quote-Verified Requirements
+                </span>
+              </div>
+
+              {/* Subtle Bottom-Right Badge */}
+              <div className="hidden sm:flex items-center gap-2 absolute -bottom-4 right-6 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 shadow-md">
+                <span className="h-2 w-2 rounded-full bg-[#3978E8]" />
+                <span className="text-xs font-semibold text-[#172554]">
+                  9-Stage Intelligence Pipeline
+                </span>
+              </div>
+            </div>
+          </motion.div>
         </div>
       </section>
 
