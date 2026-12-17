@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import DocumentIntelligenceBg from './DocumentIntelligenceBg.js';
 import BriefReadyLogo from './BriefReadyLogo.js';
+import TermsModal from './TermsModal.js';
 
 interface LandingPageProps {
   onStartAnalyzing: () => void;
@@ -138,6 +139,7 @@ const BENEFITS = [
 
 export default function LandingPage({ onStartAnalyzing, onViewExample }: LandingPageProps) {
   const [previewIdx, setPreviewIdx] = useState(0);
+  const [termsOpen, setTermsOpen] = useState(false);
   const activePreview = INTERACTIVE_PREVIEWS[previewIdx];
 
   return (
@@ -552,6 +554,14 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
                     Analyze a Request
                   </button>
                 </li>
+                <li>
+                  <button
+                    onClick={() => setTermsOpen(true)}
+                    className="hover:text-[#3978E8] transition-colors"
+                  >
+                    Terms &amp; Conditions
+                  </button>
+                </li>
               </ul>
             </div>
 
@@ -602,10 +612,21 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
               </a>{' '}
               · BriefReady Project Intelligence Platform
             </p>
-            <p>Never convert an assumption into a confirmed requirement.</p>
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => setTermsOpen(true)}
+                className="hover:text-[#3978E8] underline-offset-4 hover:underline transition-colors"
+              >
+                Terms &amp; Conditions
+              </button>
+              <span>·</span>
+              <p>Never convert an assumption into a confirmed requirement.</p>
+            </div>
           </div>
         </div>
       </footer>
+
+      <TermsModal open={termsOpen} onClose={() => setTermsOpen(false)} />
     </div>
   );
 }
