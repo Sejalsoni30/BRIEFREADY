@@ -13,6 +13,7 @@ import { runStage1Understanding } from './stages/stage1Understanding.js';
 import { runStage2Requirements } from './stages/stage2Requirements.js';
 import { runStage8Deliverables } from './stages/stage8Deliverables.js';
 import { runStage9OverviewSynthesis } from './stages/stage9Synthesis.js';
+import { validateBriefEvidence } from './validation/evidenceValidator.js';
 
 export class ModularBriefPipeline implements BriefPipelineService {
   constructor(private readonly llm: LlmClient) {}
@@ -53,23 +54,31 @@ export class ModularBriefPipeline implements BriefPipelineService {
     );
     emit(8, 'Deliverables & Acceptance Criteria', 'completed', Date.now() - t8);
 
+    // Evidence Validation Gate
+    const validated = validateBriefEvidence({
+      originalRequest: requestText,
+      requirements: reqOutput.requirements,
+      contradictions: [],
+      deliverables: deliverablesOutput.deliverables,
+    });
+
     // Stage 9: Final Brief Synthesis
     emit(9, 'Final Brief Synthesis', 'running');
     const t9 = Date.now();
     const overview = await runStage9OverviewSynthesis(
       this.llm,
       understanding,
-      reqOutput.requirements,
+      validated.requirements,
       [],
       [],
-      []
+      validated.contradictions
     );
     emit(9, 'Final Brief Synthesis', 'completed', Date.now() - t9);
 
-    const confirmedCount = reqOutput.requirements.filter(
+    const confirmedCount = validated.requirements.filter(
       (r) => r.evidenceStatus === 'confirmed'
     ).length;
-    const unverifiedCount = reqOutput.requirements.length - confirmedCount;
+    const unverifiedCount = validated.requirements.length - confirmedCount;
 
     return {
       id: randomUUID(),
@@ -77,13 +86,13 @@ export class ModularBriefPipeline implements BriefPipelineService {
       originalRequest: requestText,
       understanding,
       overview,
-      requirements: reqOutput.requirements,
+      requirements: validated.requirements,
       ambiguities: [],
       missingDecisions: [],
-      contradictions: [],
+      contradictions: validated.contradictions,
       dependencies: [],
       unresolvedScopeDecisions: [],
-      deliverables: deliverablesOutput.deliverables,
+      deliverables: validated.deliverables,
       clientQuestions: [],
       scopeRisks: [],
       clarityOverview: {
@@ -91,18 +100,13 @@ export class ModularBriefPipeline implements BriefPipelineService {
         totalInferredOrUnverified: unverifiedCount,
         ambiguitiesDetected: 0,
         missingDecisionsCount: 0,
-        contradictionsFound: 0,
+        contradictionsFound: validated.contradictions.length,
         questionsRequiringAnswers: 0,
         clarityScore: confirmedCount > 0 ? 75 : 35,
         scoreMethodology:
           'Heuristic index based on confirmed requirements vs. open gaps. Never a probability of project success.',
       },
-      validationReport: {
-        passed: true,
-        needsReview: unverifiedCount > 0,
-        issues: [],
-        checkedAt: new Date().toISOString(),
-      },
+      validationReport: validated.validationReport,
     };
   }
 

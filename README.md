@@ -89,7 +89,7 @@ npm run dev:frontend
 - [x] **Phase 2: Frontend UI and landing page** — SaaS Landing Page (hero, how it works, feature showcase, example analysis, benefits, footer), Split-Screen Analysis Workspace, 8-tab Analysis Dashboard, Scope Clarity Overview, quote traceability highlight, interactive deliverables/ambiguity controls, and Markdown brief copy.
 - [x] **Phase 3: Backend and API structure** — Express routes (`/api/analyze` with SSE progress stream support, `/api/ask`, `/api/compare`), Zod request validation middleware, sliding-window rate limiter, centralized error handler, and modular `BriefPipelineService` interface.
 - [x] **Phase 4: LLM integration and structured analysis** — `@google/genai` structured JSON client with automatic Zod validation & retry recovery, Stage 1 (Request Understanding), Stage 2 (Requirement Extraction), Stage 8 (Deliverables & Acceptance Criteria), Stage 9 (Brief Synthesis), and `ModularBriefPipeline` orchestrator.
-- [ ] **Phase 5: Evidence traceability and validation**
+- [x] **Phase 5: Evidence traceability and validation** — Deterministic `validateBriefEvidence()` gate verifying quotes against `originalRequest`, auto-downgrading unsupported claims/deliverables, flagging duplicates, and generating `ValidationReport`.
 - [ ] **Phase 6: Ambiguity, missing information and contradiction detection**
 - [ ] **Phase 7: Scope Risk Radar and dependency intelligence**
 - [ ] **Phase 8: Editable briefs, checklist and client questions**
