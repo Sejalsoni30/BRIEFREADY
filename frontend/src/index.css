@@ -4,38 +4,42 @@
 
 html {
   scroll-behavior: smooth;
+  background-color: #F8FAFC;
+  color: #172554;
 }
 
-@keyframes auroraPulse {
+@keyframes floatSlow {
   0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.55;
+    transform: translateY(0px);
   }
   50% {
-    transform: translate3d(2%, -3%, 0) scale(1.06);
-    opacity: 0.8;
+    transform: translateY(-6px);
   }
 }
 
-.aurora-glow {
-  animation: auroraPulse 10s ease-in-out infinite;
+.float-slow {
+  animation: floatSlow 8s ease-in-out infinite;
 }
 
-/* Clean dark scrollbar */
+.float-slow-delayed {
+  animation: floatSlow 10s ease-in-out 2s infinite;
+}
+
+/* Clean light scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #06080f;
+  background: #F8FAFC;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #CBD5E1;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #94A3B8;
 }

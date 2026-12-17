@@ -13,8 +13,8 @@ import {
   Quote,
   XCircle,
   Layers,
-  Zap,
 } from 'lucide-react';
+import DocumentIntelligenceBg from './DocumentIntelligenceBg.js';
 
 interface LandingPageProps {
   onStartAnalyzing: () => void;
@@ -27,48 +27,42 @@ const FEATURES = [
     title: 'Evidence-Backed Traceability',
     description:
       'Every confirmed requirement is anchored to an exact quote from the client’s original message. Zero hallucinated commitments.',
-    accent: 'text-emerald-300 bg-emerald-500/15 border-emerald-400/30',
-    glow: 'hover:border-emerald-400/40 hover:shadow-emerald-500/10',
+    iconClass: 'text-[#16A34A] bg-[#16A34A]/10 border-[#16A34A]/20',
   },
   {
     icon: Sparkles,
     title: 'Ambiguity Intelligence',
     description:
       'Flags vague phrases like "modern", "quickly", or "all standard features" and surfaces possible interpretations without guessing.',
-    accent: 'text-[#eaff4f] bg-[#eaff4f]/10 border-[#eaff4f]/30',
-    glow: 'hover:border-[#eaff4f]/40 hover:shadow-[#eaff4f]/10',
+    iconClass: 'text-[#D99A32] bg-[#D99A32]/10 border-[#D99A32]/25',
   },
   {
     icon: FileSearch,
     title: 'Missing Decision Detector',
     description:
       'Checks budget, timeline, authentication, content ownership, and deployment—surfacing only what matters for that specific project.',
-    accent: 'text-sky-300 bg-sky-500/15 border-sky-400/30',
-    glow: 'hover:border-sky-400/40 hover:shadow-sky-500/10',
+    iconClass: 'text-[#3978E8] bg-[#3978E8]/10 border-[#3978E8]/20',
   },
   {
     icon: AlertTriangle,
     title: 'Contradiction Validator',
     description:
       'Detects conflicting client statements (e.g., public catalog vs. login on every page) with side-by-side source quotes.',
-    accent: 'text-rose-300 bg-rose-500/15 border-rose-400/30',
-    glow: 'hover:border-rose-400/40 hover:shadow-rose-500/10',
+    iconClass: 'text-[#DC5555] bg-[#DC5555]/10 border-[#DC5555]/20',
   },
   {
     icon: Radar,
     title: 'Scope Risk Radar',
     description:
       'Highlights high-risk unresolved decisions before kickoff so freelancers and agencies can prevent scope creep early.',
-    accent: 'text-[#93b4ff] bg-[#243eea]/20 border-[#4f6bff]/35',
-    glow: 'hover:border-[#4f6bff]/50 hover:shadow-[#243eea]/15',
+    iconClass: 'text-[#69B9AD] bg-[#69B9AD]/15 border-[#69B9AD]/30',
   },
   {
     icon: HelpCircle,
     title: 'Client-Ready Questions',
     description:
       'Generates non-technical, non-repetitive clarification questions prioritized by critical blockers, scope, and timeline.',
-    accent: 'text-violet-300 bg-violet-500/15 border-violet-400/30',
-    glow: 'hover:border-violet-400/40 hover:shadow-violet-500/10',
+    iconClass: 'text-[#3978E8] bg-[#3978E8]/10 border-[#3978E8]/20',
   },
 ];
 
@@ -100,7 +94,8 @@ const INTERACTIVE_PREVIEWS = [
     raw: 'We need a modern e-commerce website built quickly. Shoppers should browse our catalog publicly without an account, and we also want every page to require user login. Include Stripe checkout and all standard features.',
     confirmed: 'Stripe checkout integration — quote: "Include Stripe checkout"',
     contradiction: 'Public catalog browsing conflicts with requiring login on every page.',
-    ambiguity: '"modern", "built quickly", and "all standard features" flagged with 3 clarification questions.',
+    ambiguity:
+      '"modern", "built quickly", and "all standard features" flagged with 3 clarification questions.',
   },
   {
     id: 'dashboard',
@@ -108,7 +103,8 @@ const INTERACTIVE_PREVIEWS = [
     raw: 'I need a professional B2B analytics dashboard with all important features, real-time charts, role-based access, and CSV export. Make it scalable and secure.',
     confirmed: 'Real-time charts, role-based access & CSV export verified verbatim.',
     contradiction: 'No direct contradictions detected in the request.',
-    ambiguity: '"all important features", "scalable", and "secure" converted into concrete SLA & auth questions.',
+    ambiguity:
+      '"all important features", "scalable", and "secure" converted into concrete SLA & auth questions.',
   },
   {
     id: 'vague',
@@ -116,7 +112,8 @@ const INTERACTIVE_PREVIEWS = [
     raw: 'Build a modern website quickly for my consulting business. Make it look professional, fast, and user-friendly on mobile and desktop.',
     confirmed: 'Mobile & desktop support — quote: "on mobile and desktop"',
     contradiction: 'No contradictions detected, but 5 critical scope decisions are missing.',
-    ambiguity: 'Budget, deadline, page count, and brand references surfaced on the Scope Risk Radar.',
+    ambiguity:
+      'Budget, deadline, page count, and brand references surfaced on the Scope Risk Radar.',
   },
 ];
 
@@ -143,117 +140,117 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
   const activePreview = INTERACTIVE_PREVIEWS[previewIdx];
 
   return (
-    <div className="min-h-screen bg-[#06080f] text-slate-100 selection:bg-[#243eea]/40 selection:text-white overflow-x-hidden">
+    <div className="min-h-screen bg-[#F8FAFC] text-[#172554] selection:bg-[#3978E8]/15 selection:text-[#172554] overflow-x-hidden">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#06080f]/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#243eea] to-indigo-600 shadow-lg shadow-[#243eea]/30 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#3978E8] text-white shadow-sm shadow-[#3978E8]/25">
               <ShieldCheck className="h-5 w-5" />
             </div>
-            <span className="text-lg font-semibold tracking-tight text-white">BriefReady</span>
+            <span className="text-lg font-semibold tracking-tight text-[#172554]">
+              BriefReady
+            </span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-8 text-sm text-[#c3d9ff]/80">
-            <a href="#how-it-works" className="hover:text-white transition-colors">
-              How it works
+          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-[#64748B]">
+            <a href="#how-it-works" className="hover:text-[#172554] transition-colors">
+              How It Works
             </a>
-            <a href="#features" className="hover:text-white transition-colors">
-              Features
+            <a href="#features" className="hover:text-[#172554] transition-colors">
+              Capabilities
             </a>
-            <a href="#example" className="hover:text-white transition-colors">
+            <a href="#example" className="hover:text-[#172554] transition-colors">
               Live Preview
             </a>
           </nav>
 
           <div className="flex items-center gap-3">
+            <button
+              onClick={onViewExample}
+              className="hidden sm:inline-flex rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-medium text-[#172554] hover:border-[#3978E8]/40 hover:bg-[#F8FAFC] transition-colors"
+            >
+              Example Brief
+            </button>
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={onViewExample}
-              className="hidden sm:inline-flex rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-sm font-medium text-[#c3d9ff] hover:border-white/30 hover:text-white transition-colors"
-            >
-              Example Brief
-            </motion.button>
-            <motion.button
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
               onClick={onStartAnalyzing}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#243eea] px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-[#243eea]/35 hover:bg-[#324cf5] transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#3978E8] px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-[#3978E8]/25 hover:bg-[#2d68d4] transition-colors"
             >
-              Start Analyzing
+              Analyze a Request
               <ArrowRight className="h-4 w-4" />
             </motion.button>
           </div>
         </div>
       </header>
 
-      {/* Hero Section with Animated Aurora Mesh */}
-      <section className="relative overflow-hidden px-6 pt-20 pb-24">
-        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-[420px] w-[820px] rounded-full bg-gradient-to-r from-[#243eea]/35 via-cyan-500/20 to-[#eaff4f]/15 blur-[110px] aurora-glow" />
+      {/* Hero Section with Custom Document Intelligence Background */}
+      <section className="relative overflow-hidden px-6 pt-24 pb-28 border-b border-[#E2E8F0] bg-[#F8FAFC]">
+        <DocumentIntelligenceBg />
 
-        <div className="relative mx-auto max-w-4xl text-center">
+        <div className="relative z-10 mx-auto max-w-3xl text-center">
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 22 }}
-            className="inline-flex items-center gap-2 rounded-full border border-[#eaff4f]/30 bg-[#eaff4f]/10 px-4 py-1.5 text-xs font-semibold text-[#eaff4f] mb-6"
+            transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+            className="inline-flex items-center gap-2 rounded-full border border-[#69B9AD]/40 bg-white/90 backdrop-blur-sm px-4 py-1.5 text-xs font-semibold text-[#172554] shadow-sm mb-7"
           >
-            <Zap className="h-3.5 w-3.5" />
-            9-Stage AI Requirement Intelligence Engine
+            <span className="h-2 w-2 rounded-full bg-[#69B9AD]" />
+            Evidence-Backed Project Requirement Intelligence
           </motion.div>
 
           <motion.h1
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 220, damping: 22, delay: 0.05 }}
-            className="text-4xl sm:text-6xl font-bold tracking-tight text-white leading-[1.08]"
+            transition={{ type: 'spring', stiffness: 220, damping: 24, delay: 0.05 }}
+            className="text-4xl sm:text-6xl font-bold tracking-tight text-[#172554] leading-[1.08]"
           >
-            Your client&apos;s idea.
-            <br />
-            <span className="bg-gradient-to-r from-[#c3d9ff] via-[#4f7cff] to-[#eaff4f] bg-clip-text text-transparent">
-              Your project&apos;s clarity.
-            </span>
+            Turn vague requests into{' '}
+            <span className="bg-gradient-to-r from-[#3978E8] to-[#69B9AD] bg-clip-text text-transparent">
+              crystal-clear
+            </span>{' '}
+            project briefs.
           </motion.h1>
 
           <motion.p
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.14 }}
-            className="mx-auto mt-6 max-w-2xl text-lg text-[#c3d9ff]/85 leading-relaxed"
+            transition={{ duration: 0.45, delay: 0.12 }}
+            className="mx-auto mt-6 max-w-2xl text-lg text-[#64748B] leading-relaxed"
           >
-            Turn vague project requests into structured, evidence-backed briefs before a single
-            line of code is written.
+            Transform unstructured client messages into evidence-backed requirements, actionable
+            deliverables, and the right questions before development begins.
           </motion.p>
 
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.22 }}
+            transition={{ duration: 0.45, delay: 0.2 }}
             className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4"
           >
             <motion.button
-              whileHover={{ scale: 1.03, y: -1 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={onStartAnalyzing}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#243eea] to-indigo-600 px-7 py-3.5 text-base font-semibold text-white shadow-xl shadow-[#243eea]/35 hover:brightness-110 transition-all"
-            >
-              Start Analyzing
-              <ArrowRight className="h-4 w-4" />
-            </motion.button>
-            <motion.button
               whileHover={{ scale: 1.02, y: -1 }}
               whileTap={{ scale: 0.98 }}
-              onClick={onViewExample}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 backdrop-blur-md px-7 py-3.5 text-base font-medium text-[#c3d9ff] hover:border-white/30 hover:bg-white/10 hover:text-white transition-all"
+              onClick={onStartAnalyzing}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#3978E8] px-7 py-3.5 text-base font-semibold text-white shadow-md shadow-[#3978E8]/25 hover:bg-[#2d68d4] transition-all"
             >
-              View Example Analysis
+              Analyze a Request
+              <ArrowRight className="h-4 w-4" />
             </motion.button>
+            <motion.a
+              whileHover={{ scale: 1.02, y: -1 }}
+              whileTap={{ scale: 0.98 }}
+              href="#how-it-works"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-7 py-3.5 text-base font-semibold text-[#172554] shadow-sm hover:border-[#3978E8]/40 hover:bg-[#F8FAFC] transition-all"
+            >
+              Explore How It Works
+            </motion.a>
           </motion.div>
 
-          <p className="mt-6 text-xs text-slate-400">
+          <p className="mt-6 text-xs text-[#64748B]">
             Core Principle:{' '}
-            <span className="text-[#eaff4f]/90 font-medium">
+            <span className="font-semibold text-[#172554]">
               Never convert an assumption into a confirmed client requirement.
             </span>
           </p>
@@ -261,11 +258,16 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
       </section>
 
       {/* How It Works */}
-      <section id="how-it-works" className="border-t border-white/10 bg-white/[0.02] px-6 py-20">
+      <section id="how-it-works" className="bg-white px-6 py-20 border-b border-[#E2E8F0]">
         <div className="mx-auto max-w-6xl">
           <div className="text-center max-w-2xl mx-auto mb-14">
-            <h2 className="text-2xl sm:text-3xl font-bold text-white">How BriefReady Works</h2>
-            <p className="mt-3 text-[#c3d9ff]/75">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#3978E8]">
+              Workflow
+            </span>
+            <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-[#172554]">
+              How BriefReady Works
+            </h2>
+            <p className="mt-3 text-[#64748B]">
               Instead of one generic prompt, BriefReady runs a specialized modular pipeline with
               strict quote verification.
             </p>
@@ -275,18 +277,18 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
             {STEPS.map((item, idx) => (
               <motion.div
                 key={item.step}
-                initial={{ opacity: 0, y: 18 }}
+                initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: idx * 0.08 }}
-                whileHover={{ y: -4 }}
-                className="rounded-2xl border border-white/10 bg-[#0b101d]/80 backdrop-blur-md p-6 space-y-3 hover:border-[#4f7cff]/40 transition-colors"
+                whileHover={{ y: -3 }}
+                className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-6 space-y-3 hover:border-[#3978E8]/40 hover:bg-white hover:shadow-md transition-all"
               >
-                <span className="inline-block font-mono text-xs font-semibold text-[#eaff4f] bg-[#eaff4f]/10 border border-[#eaff4f]/25 rounded-md px-2.5 py-1">
+                <span className="inline-block font-mono text-xs font-semibold text-[#3978E8] bg-[#3978E8]/10 border border-[#3978E8]/20 rounded-md px-2.5 py-1">
                   STEP {item.step}
                 </span>
-                <h3 className="text-lg font-semibold text-white">{item.title}</h3>
-                <p className="text-sm text-slate-300/80 leading-relaxed">{item.description}</p>
+                <h3 className="text-lg font-semibold text-[#172554]">{item.title}</h3>
+                <p className="text-sm text-[#64748B] leading-relaxed">{item.description}</p>
               </motion.div>
             ))}
           </div>
@@ -294,13 +296,16 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
       </section>
 
       {/* Feature Showcase */}
-      <section id="features" className="px-6 py-20">
+      <section id="features" className="bg-[#F8FAFC] px-6 py-20 border-b border-[#E2E8F0]">
         <div className="mx-auto max-w-6xl">
           <div className="text-center max-w-2xl mx-auto mb-14">
-            <h2 className="text-2xl sm:text-3xl font-bold text-white">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#69B9AD]">
+              Intelligence Modules
+            </span>
+            <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-[#172554]">
               Built for Real-World Requirement Intelligence
             </h2>
-            <p className="mt-3 text-[#c3d9ff]/75">
+            <p className="mt-3 text-[#64748B]">
               Every output distinguishes what the client explicitly said from what still needs a
               decision.
             </p>
@@ -312,20 +317,20 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
               return (
                 <motion.div
                   key={feat.title}
-                  initial={{ opacity: 0, y: 16 }}
+                  initial={{ opacity: 0, y: 14 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ delay: idx * 0.05 }}
-                  whileHover={{ y: -4 }}
-                  className={`rounded-2xl border border-white/10 bg-[#0b101d]/75 backdrop-blur-md p-6 shadow-xl transition-all ${feat.glow}`}
+                  whileHover={{ y: -3 }}
+                  className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm hover:shadow-md hover:border-[#3978E8]/35 transition-all"
                 >
                   <div
-                    className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${feat.accent} mb-4`}
+                    className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${feat.iconClass} mb-4`}
                   >
                     <Icon className="h-5 w-5" />
                   </div>
-                  <h3 className="text-base font-semibold text-white">{feat.title}</h3>
-                  <p className="mt-2 text-sm text-slate-300/80 leading-relaxed">
+                  <h3 className="text-base font-semibold text-[#172554]">{feat.title}</h3>
+                  <p className="mt-2 text-sm text-[#64748B] leading-relaxed">
                     {feat.description}
                   </p>
                 </motion.div>
@@ -336,21 +341,24 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
       </section>
 
       {/* Interactive Example Analysis Preview */}
-      <section id="example" className="border-t border-white/10 bg-white/[0.02] px-6 py-20">
+      <section id="example" className="bg-white px-6 py-20 border-b border-[#E2E8F0]">
         <div className="mx-auto max-w-6xl">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-white">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#3978E8]">
+                Live Example
+              </span>
+              <h2 className="mt-1 text-2xl sm:text-3xl font-bold text-[#172554]">
                 Interactive Intelligence Preview
               </h2>
-              <p className="mt-2 text-[#c3d9ff]/75">
+              <p className="mt-2 text-[#64748B]">
                 Switch scenarios below to see how BriefReady separates confirmed quotes from
                 ambiguities and conflicts.
               </p>
             </div>
             <button
               onClick={onViewExample}
-              className="inline-flex items-center gap-2 text-sm font-semibold text-[#eaff4f] hover:underline"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-[#3978E8] hover:underline"
             >
               Open Full Interactive Workspace
               <ArrowRight className="h-4 w-4" />
@@ -366,14 +374,14 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
                 className={`relative rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
                   previewIdx === idx
                     ? 'text-white'
-                    : 'text-slate-400 bg-white/5 border border-white/10 hover:text-white'
+                    : 'text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] hover:text-[#172554]'
                 }`}
               >
                 {previewIdx === idx && (
                   <motion.span
                     layoutId="landingPreviewPill"
                     transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-                    className="absolute inset-0 rounded-xl bg-[#243eea] shadow-lg shadow-[#243eea]/30 -z-10"
+                    className="absolute inset-0 rounded-xl bg-[#3978E8] shadow-sm -z-10"
                   />
                 )}
                 {item.label}
@@ -391,53 +399,53 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
               className="grid grid-cols-1 lg:grid-cols-2 gap-6"
             >
               {/* Left: Raw Request */}
-              <div className="rounded-2xl border border-white/10 bg-[#0b101d] p-6 space-y-4">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-6 space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#c3d9ff]">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                     Original Client Email
                   </span>
-                  <span className="rounded-full bg-[#eaff4f]/10 border border-[#eaff4f]/30 px-2.5 py-0.5 text-xs text-[#eaff4f]">
+                  <span className="rounded-full bg-[#D99A32]/10 border border-[#D99A32]/30 px-2.5 py-0.5 text-xs font-medium text-[#D99A32]">
                     Unstructured Input
                   </span>
                 </div>
-                <p className="text-sm text-slate-200 leading-relaxed font-mono bg-[#06080f] rounded-xl p-4 border border-white/10">
+                <p className="text-sm text-[#172554] leading-relaxed font-mono bg-white rounded-xl p-4 border border-[#E2E8F0]">
                   &ldquo;{activePreview.raw}&rdquo;
                 </p>
               </div>
 
               {/* Right: BriefReady Intelligence */}
-              <div className="rounded-2xl border border-white/10 bg-[#0b101d] p-6 space-y-3">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#c3d9ff]">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-6 space-y-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                   BriefReady Intelligence Output
                 </span>
 
-                <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3.5 flex items-start gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-300 shrink-0 mt-0.5" />
+                <div className="rounded-xl border border-[#16A34A]/25 bg-white p-3.5 flex items-start gap-3 shadow-sm">
+                  <CheckCircle2 className="h-5 w-5 text-[#16A34A] shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-medium text-emerald-200">
+                    <p className="text-sm font-semibold text-[#16A34A]">
                       Confirmed Requirement (Quote-Verified)
                     </p>
-                    <p className="text-xs text-slate-200/90 mt-0.5">{activePreview.confirmed}</p>
+                    <p className="text-xs text-[#64748B] mt-0.5">{activePreview.confirmed}</p>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3.5 flex items-start gap-3">
-                  <XCircle className="h-5 w-5 text-rose-300 shrink-0 mt-0.5" />
+                <div className="rounded-xl border border-[#DC5555]/25 bg-white p-3.5 flex items-start gap-3 shadow-sm">
+                  <XCircle className="h-5 w-5 text-[#DC5555] shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-medium text-rose-200">Contradiction Check</p>
-                    <p className="text-xs text-slate-200/90 mt-0.5">
+                    <p className="text-sm font-semibold text-[#DC5555]">Contradiction Check</p>
+                    <p className="text-xs text-[#64748B] mt-0.5">
                       {activePreview.contradiction}
                     </p>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#eaff4f]/30 bg-[#eaff4f]/10 p-3.5 flex items-start gap-3">
-                  <GitBranch className="h-5 w-5 text-[#eaff4f] shrink-0 mt-0.5" />
+                <div className="rounded-xl border border-[#D99A32]/30 bg-white p-3.5 flex items-start gap-3 shadow-sm">
+                  <GitBranch className="h-5 w-5 text-[#D99A32] shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-medium text-[#eaff4f]">
+                    <p className="text-sm font-semibold text-[#D99A32]">
                       Ambiguities &amp; Missing Decisions
                     </p>
-                    <p className="text-xs text-slate-200/90 mt-0.5">{activePreview.ambiguity}</p>
+                    <p className="text-xs text-[#64748B] mt-0.5">{activePreview.ambiguity}</p>
                   </div>
                 </div>
               </div>
@@ -447,16 +455,16 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
       </section>
 
       {/* Benefits */}
-      <section className="px-6 py-20">
+      <section className="bg-[#F8FAFC] px-6 py-20">
         <div className="mx-auto max-w-6xl">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {BENEFITS.map((b) => (
               <div
                 key={b.title}
-                className="rounded-2xl border border-white/10 bg-white/[0.02] p-6 space-y-2"
+                className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-2 shadow-sm"
               >
-                <h3 className="text-lg font-semibold text-white">{b.title}</h3>
-                <p className="text-sm text-slate-300/80 leading-relaxed">{b.description}</p>
+                <h3 className="text-lg font-semibold text-[#172554]">{b.title}</h3>
+                <p className="text-sm text-[#64748B] leading-relaxed">{b.description}</p>
               </div>
             ))}
           </div>
@@ -464,10 +472,10 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-white/10 px-6 py-8">
-        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <div className="flex items-center gap-2 text-slate-200 font-medium">
-            <Layers className="h-4 w-4 text-[#4f7cff]" />
+      <footer className="border-t border-[#E2E8F0] bg-white px-6 py-8">
+        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#64748B]">
+          <div className="flex items-center gap-2 text-[#172554] font-semibold">
+            <Layers className="h-4 w-4 text-[#3978E8]" />
             BriefReady — Project Requirement Intelligence Platform
           </div>
           <p>Evidence-backed scope clarity before a single line of code is written.</p>
