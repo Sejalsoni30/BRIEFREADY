@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   Check,
@@ -381,23 +382,27 @@ export default function AnalysisWorkspace({
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#06080f] text-slate-100 flex flex-col selection:bg-[#243eea]/40">
       {/* Top Workspace Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/90 backdrop-blur-md px-4 sm:px-6 py-3">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#06080f]/90 backdrop-blur-xl px-4 sm:px-6 py-3">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <button
+            <motion.button
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
               onClick={onBackToLanding}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:border-slate-700 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-[#c3d9ff] hover:text-white hover:border-white/30 transition-colors"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Home
-            </button>
+            </motion.button>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-indigo-400" />
-              <span className="font-semibold tracking-tight">BriefReady</span>
-              <span className="hidden sm:inline-block rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">
-                Analysis Workspace
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#243eea] to-indigo-600 text-white shadow-md shadow-[#243eea]/30">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <span className="font-semibold tracking-tight text-white">BriefReady</span>
+              <span className="hidden sm:inline-block rounded-md border border-[#eaff4f]/25 bg-[#eaff4f]/10 px-2 py-0.5 text-[11px] font-medium text-[#eaff4f]">
+                Workspace
               </span>
             </div>
           </div>
@@ -518,26 +523,30 @@ export default function AnalysisWorkspace({
           )}
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
               onClick={handleAnalyze}
               disabled={isAnalyzing}
-              className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors"
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#243eea] to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#243eea]/30 hover:brightness-110 disabled:opacity-50 transition-all"
             >
               <Play className="h-4 w-4" />
               {isAnalyzing ? 'Analyzing...' : 'Analyze Request'}
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
               onClick={handleLoadExample}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#eaff4f]/30 bg-[#eaff4f]/10 px-3.5 py-2.5 text-xs font-semibold text-[#eaff4f] hover:bg-[#eaff4f]/20 transition-colors"
             >
-              <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+              <Sparkles className="h-3.5 w-3.5" />
               Load Example Analysis
-            </button>
+            </motion.button>
 
             <button
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-xs font-medium text-slate-400 hover:text-white hover:border-slate-700 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs font-medium text-slate-300 hover:text-white hover:border-white/25 transition-colors"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset
@@ -628,25 +637,41 @@ export default function AnalysisWorkspace({
                 </div>
               </div>
 
-              {/* Dashboard Tabs */}
-              <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-3">
-                {TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                      activeTab === tab.id
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              {/* Dashboard Tabs with Sliding Pill */}
+              <div className="flex flex-wrap gap-1.5 border-b border-white/10 pb-3">
+                {TABS.map((tab) => {
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`relative rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        isActive ? 'text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="workspaceTabPill"
+                          transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                          className="absolute inset-0 rounded-xl bg-[#243eea] shadow-md shadow-[#243eea]/30 -z-10"
+                        />
+                      )}
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Tab Content */}
-              <div className="space-y-4">
+              {/* Animated Tab Content */}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeTab}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18 }}
+                  className="space-y-4"
+                >
                 {activeTab === 'overview' && (
                   <div className="space-y-4">
                     <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 space-y-3">
@@ -1158,7 +1183,8 @@ export default function AnalysisWorkspace({
                     )}
                   </div>
                 )}
-              </div>
+                </motion.div>
+              </AnimatePresence>
             </>
           )}
         </section>
