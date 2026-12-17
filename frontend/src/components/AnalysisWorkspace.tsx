@@ -1,0 +1,834 @@
+import { useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Copy,
+  AlertTriangle,
+  HelpCircle,
+  Layers,
+  Play,
+  Quote,
+  Radar,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  FileSearch,
+  GitBranch,
+  ListChecks,
+  XCircle,
+  Info,
+} from 'lucide-react';
+import type { ProjectBrief } from '@briefready/shared';
+import { EXAMPLE_PRESETS, DEMO_EXAMPLE_BRIEF } from '../data/examplePresets.js';
+
+interface AnalysisWorkspaceProps {
+  initialBrief: ProjectBrief | null;
+  backendHealthy: boolean | null;
+  onBackToLanding: () => void;
+}
+
+type DashboardTab =
+  | 'overview'
+  | 'requirements'
+  | 'ambiguities'
+  | 'missing'
+  | 'contradictions'
+  | 'dependencies'
+  | 'deliverables'
+  | 'questions';
+
+const TABS: { id: DashboardTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'requirements', label: 'Requirements' },
+  { id: 'ambiguities', label: 'Ambiguities' },
+  { id: 'missing', label: 'Missing' },
+  { id: 'contradictions', label: 'Contradictions' },
+  { id: 'dependencies', label: 'Dependencies' },
+  { id: 'deliverables', label: 'Deliverables' },
+  { id: 'questions', label: 'Questions' },
+];
+
+const PIPELINE_STAGES = [
+  '1. Request Understanding',
+  '2. Requirement Extraction',
+  '3. Ambiguity Intelligence',
+  '4. Missing Decisions',
+  '5. Contradiction Validation',
+  '6. Dependency Mapping',
+  '7. Client Questions',
+  '8. Deliverables & Criteria',
+  '9. Evidence Gate & Brief Synthesis',
+];
+
+export default function AnalysisWorkspace({
+  initialBrief,
+  backendHealthy,
+  onBackToLanding,
+}: AnalysisWorkspaceProps) {
+  const [requestText, setRequestText] = useState<string>(
+    initialBrief?.originalRequest ?? EXAMPLE_PRESETS[0].text
+  );
+  const [brief, setBrief] = useState<ProjectBrief | null>(initialBrief);
+  const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [currentStageIndex, setCurrentStageIndex] = useState<number>(-1);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [highlightedQuote, setHighlightedQuote] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const handleCopy = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts
+    }
+  };
+
+  const handleLocateQuote = (quote: string) => {
+    setHighlightedQuote(quote);
+    const el = textareaRef.current;
+    if (!el || !brief) return;
+
+    const idx = brief.originalRequest.toLowerCase().indexOf(quote.toLowerCase());
+    if (idx !== -1) {
+      el.focus();
+      el.setSelectionRange(idx, idx + quote.length);
+    }
+  };
+
+  const handleAnalyze = async () => {
+    if (requestText.trim().length < 10) {
+      setErrorMessage('Please enter at least 10 characters of a client request.');
+      return;
+    }
+
+    setErrorMessage(null);
+    setIsAnalyzing(true);
+    setCurrentStageIndex(0);
+
+    try {
+      const response = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestText }),
+      });
+
+      if (response.status === 404) {
+        setErrorMessage(
+          'Live LLM analysis endpoint (/api/analyze) will be connected in Phases 3–4. Use "Load Example Analysis" to explore the interactive brief dashboard.'
+        );
+        return;
+      }
+
+      if (!response.ok) {
+        const errBody = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errBody.error || `Analysis failed (HTTP ${response.status})`);
+      }
+
+      const data = (await response.json()) as ProjectBrief;
+      setBrief(data);
+      setActiveTab('overview');
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to reach analysis service.'
+      );
+    } finally {
+      setIsAnalyzing(false);
+      setCurrentStageIndex(-1);
+    }
+  };
+
+  const handleLoadExample = () => {
+    setRequestText(DEMO_EXAMPLE_BRIEF.originalRequest);
+    setBrief(structuredClone(DEMO_EXAMPLE_BRIEF));
+    setErrorMessage(null);
+    setHighlightedQuote(null);
+    setActiveTab('overview');
+  };
+
+  const handleReset = () => {
+    setRequestText('');
+    setBrief(null);
+    setErrorMessage(null);
+    setHighlightedQuote(null);
+  };
+
+  const toggleDeliverableApproval = (id: string, state: 'approved' | 'rejected') => {
+    if (!brief) return;
+    setBrief({
+      ...brief,
+      deliverables: brief.deliverables.map((d) =>
+        d.id === id ? { ...d, approvalState: d.approvalState === state ? 'pending' : state } : d
+      ),
+    });
+  };
+
+  const toggleDeliverableComplete = (id: string) => {
+    if (!brief) return;
+    setBrief({
+      ...brief,
+      deliverables: brief.deliverables.map((d) =>
+        d.id === id ? { ...d, completed: !d.completed } : d
+      ),
+    });
+  };
+
+  const toggleAmbiguityResolved = (id: string) => {
+    if (!brief) return;
+    setBrief({
+      ...brief,
+      ambiguities: brief.ambiguities.map((a) =>
+        a.id === id ? { ...a, resolved: !a.resolved } : a
+      ),
+    });
+  };
+
+  const formatBriefMarkdown = (b: ProjectBrief) => {
+    const lines = [
+      `# ${b.overview.title}`,
+      '',
+      `## 1. Overview`,
+      b.overview.summary,
+      '',
+      `## 2. Confirmed Requirements (Quote-Backed)`,
+      ...b.requirements.map(
+        (r) => `- **${r.id}** [${r.evidenceStatus}]: ${r.description} (Quote: "${r.supportingQuote}")`
+      ),
+      '',
+      `## 3. Ambiguities`,
+      ...b.ambiguities.map((a) => `- **${a.id}** ("${a.originalPhrase}"): ${a.whyAmbiguous}`),
+      '',
+      `## 4. Missing Decisions`,
+      ...b.missingDecisions.map((m) => `- **${m.missingDecision}**: ${m.whyItMatters}`),
+      '',
+      `## 5. Contradictions`,
+      ...b.contradictions.map(
+        (c) => `- **${c.id}**: ${c.conflictingStatements.join(' vs. ')} — ${c.whyConflict}`
+      ),
+      '',
+      `## 6. Deliverables`,
+      ...b.deliverables.map(
+        (d) => `- [${d.completed ? 'x' : ' '}] **${d.title}** (${d.classification}, ${d.approvalState})`
+      ),
+      '',
+      `## 7. Client Questions`,
+      ...b.clientQuestions.map((q, i) => `${i + 1}. [${q.priority}] ${q.question}`),
+      '',
+      `## 8. Original Client Request`,
+      `> ${b.originalRequest}`,
+    ];
+    return lines.join('\n');
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      {/* Top Workspace Header */}
+      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/90 backdrop-blur-md px-4 sm:px-6 py-3">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={onBackToLanding}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:border-slate-700 transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Home
+            </button>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-indigo-400" />
+              <span className="font-semibold tracking-tight">BriefReady</span>
+              <span className="hidden sm:inline-block rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">
+                Analysis Workspace
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span
+              className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
+                backendHealthy
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-slate-700 bg-slate-900 text-slate-400'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  backendHealthy ? 'bg-emerald-400' : 'bg-slate-500'
+                }`}
+              />
+              {backendHealthy ? 'API Connected' : 'API Offline / Preview'}
+            </span>
+
+            {brief && (
+              <button
+                onClick={() => handleCopy(formatBriefMarkdown(brief), 'full-brief')}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 transition-colors"
+              >
+                {copiedKey === 'full-brief' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Copied Brief
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy Full Brief
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Split-Screen Content */}
+      <div className="mx-auto w-full max-w-[1600px] flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0">
+        {/* Left Panel: Original Request Editor */}
+        <section className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-800 p-5 sm:p-6 flex flex-col gap-4 bg-slate-950">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
+                Original Client Request
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Preserved verbatim — edits to brief items never alter this source text.
+              </p>
+            </div>
+            <span className="font-mono text-xs text-slate-400">
+              {requestText.length.toLocaleString()} / 20,000
+            </span>
+          </div>
+
+          {/* Example Presets */}
+          <div className="flex flex-wrap gap-1.5">
+            {EXAMPLE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                onClick={() => {
+                  setRequestText(preset.text);
+                  setErrorMessage(null);
+                }}
+                className="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-xs text-slate-300 hover:border-indigo-500/40 hover:text-white transition-colors"
+                title={preset.tag}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          {highlightedQuote && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-200">
+              <div className="flex items-center gap-2 truncate">
+                <Quote className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                <span className="truncate">
+                  Highlighted quote: &ldquo;{highlightedQuote}&rdquo;
+                </span>
+              </div>
+              <button
+                onClick={() => setHighlightedQuote(null)}
+                className="text-indigo-300 hover:text-white shrink-0"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+
+          <textarea
+            ref={textareaRef}
+            value={requestText}
+            onChange={(e) => setRequestText(e.target.value)}
+            maxLength={20000}
+            placeholder="Paste the client's email, chat message, or project request here..."
+            className="w-full flex-1 min-h-[260px] lg:min-h-[380px] resize-none rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-200 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none leading-relaxed font-mono"
+          />
+
+          {errorMessage && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 flex items-start gap-2">
+              <Info className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={handleAnalyze}
+              disabled={isAnalyzing}
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors"
+            >
+              <Play className="h-4 w-4" />
+              {isAnalyzing ? 'Analyzing...' : 'Analyze Request'}
+            </button>
+
+            <button
+              onClick={handleLoadExample}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+              Load Example Analysis
+            </button>
+
+            <button
+              onClick={handleReset}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-xs font-medium text-slate-400 hover:text-white hover:border-slate-700 transition-colors"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset
+            </button>
+          </div>
+        </section>
+
+        {/* Right Panel: Processing Status & Analysis Dashboard */}
+        <section className="lg:col-span-7 p-5 sm:p-6 flex flex-col gap-5 bg-slate-900/20 overflow-y-auto">
+          {isAnalyzing && (
+            <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-5 space-y-3">
+              <div className="flex items-center justify-between text-sm font-medium text-indigo-300">
+                <span>Running Multi-Stage Intelligence Pipeline</span>
+                <span className="font-mono text-xs">
+                  Stage {Math.max(1, currentStageIndex + 1)} / {PIPELINE_STAGES.length}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {PIPELINE_STAGES.map((stage, idx) => (
+                  <div
+                    key={stage}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+                      idx <= currentStageIndex
+                        ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200'
+                        : 'border-slate-800 bg-slate-900/50 text-slate-500'
+                    }`}
+                  >
+                    {stage}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!brief ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center rounded-2xl border border-dashed border-slate-800 bg-slate-950/40 p-10">
+              <div className="h-12 w-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center text-indigo-400 mb-4">
+                <Layers className="h-6 w-6" />
+              </div>
+              <h3 className="text-lg font-semibold text-white">No Brief Analyzed Yet</h3>
+              <p className="mt-2 max-w-md text-sm text-slate-400">
+                Paste a client request on the left and click <strong>Analyze Request</strong>, or
+                load our interactive example to inspect confirmed requirements, ambiguities,
+                contradictions, and deliverables.
+              </p>
+              <button
+                onClick={handleLoadExample}
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-700 transition-colors"
+              >
+                <Sparkles className="h-4 w-4 text-indigo-400" />
+                Load Interactive Example Brief
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Scope Clarity Overview Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <StatCard
+                  label="Confirmed Reqs"
+                  value={brief.clarityOverview.totalConfirmedRequirements}
+                  accent="text-emerald-400"
+                />
+                <StatCard
+                  label="Ambiguities"
+                  value={brief.clarityOverview.ambiguitiesDetected}
+                  accent="text-amber-400"
+                />
+                <StatCard
+                  label="Missing Info"
+                  value={brief.clarityOverview.missingDecisionsCount}
+                  accent="text-sky-400"
+                />
+                <StatCard
+                  label="Contradictions"
+                  value={brief.clarityOverview.contradictionsFound}
+                  accent="text-rose-400"
+                />
+                <div
+                  className="col-span-2 sm:col-span-1 rounded-xl border border-slate-800 bg-slate-950/70 p-3"
+                  title={brief.clarityOverview.scoreMethodology}
+                >
+                  <div className="text-[11px] uppercase tracking-wider text-slate-400">
+                    Clarity Index
+                  </div>
+                  <div className="mt-1 text-xl font-bold text-indigo-400">
+                    {brief.clarityOverview.clarityScore}/100
+                  </div>
+                </div>
+              </div>
+
+              {/* Dashboard Tabs */}
+              <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-3">
+                {TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                      activeTab === tab.id
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Tab Content */}
+              <div className="space-y-4">
+                {activeTab === 'overview' && (
+                  <div className="space-y-4">
+                    <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-semibold text-white">
+                          {brief.overview.title}
+                        </h3>
+                        <span className="rounded-md bg-slate-800 px-2.5 py-0.5 text-xs text-slate-300">
+                          {brief.understanding.projectCategory} · {brief.understanding.businessDomain}
+                        </span>
+                      </div>
+                      <p className="text-sm text-slate-300 leading-relaxed">
+                        {brief.overview.summary}
+                      </p>
+                      <div>
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                          Objectives
+                        </h4>
+                        <ul className="space-y-1.5">
+                          {brief.overview.objectives.map((obj) => (
+                            <li key={obj} className="text-sm text-slate-300 flex items-start gap-2">
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{obj}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <p className="text-[11px] text-slate-500 pt-2 border-t border-slate-800/80">
+                        Clarity Index Methodology: {brief.clarityOverview.scoreMethodology}
+                      </p>
+                    </div>
+
+                    {/* Scope Risk Radar */}
+                    <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 space-y-3">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                        <Radar className="h-4 w-4 text-rose-400" />
+                        Scope Risk Radar
+                      </div>
+                      <div className="space-y-2.5">
+                        {brief.scopeRisks.map((risk) => (
+                          <div
+                            key={risk.id}
+                            className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-medium text-white">{risk.title}</span>
+                              <span className="rounded-full bg-rose-500/10 border border-rose-500/25 px-2 py-0.5 text-[11px] uppercase text-rose-300">
+                                {risk.riskLevel}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400">{risk.whyItMatters}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'requirements' && (
+                  <div className="space-y-3">
+                    {brief.requirements.map((req) => (
+                      <div
+                        key={req.id}
+                        className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs text-slate-400">{req.id}</span>
+                            <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+                              {req.category}
+                            </span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs text-emerald-300">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {req.evidenceStatus}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-200">{req.description}</p>
+                        <button
+                          onClick={() => handleLocateQuote(req.supportingQuote)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs text-indigo-300 hover:border-indigo-500/40 transition-colors text-left"
+                        >
+                          <Quote className="h-3 w-3 shrink-0" />
+                          <span>&ldquo;{req.supportingQuote}&rdquo;</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab === 'ambiguities' && (
+                  <div className="space-y-3">
+                    {brief.ambiguities.map((amb) => (
+                      <div
+                        key={amb.id}
+                        className={`rounded-xl border p-4 space-y-2.5 ${
+                          amb.resolved
+                            ? 'border-emerald-500/30 bg-emerald-500/5'
+                            : 'border-slate-800 bg-slate-950/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-amber-300">
+                            &ldquo;{amb.originalPhrase}&rdquo;
+                          </span>
+                          <button
+                            onClick={() => toggleAmbiguityResolved(amb.id)}
+                            className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800"
+                          >
+                            {amb.resolved ? 'Resolved ✓' : 'Mark Resolved'}
+                          </button>
+                        </div>
+                        <p className="text-xs text-slate-300">{amb.whyAmbiguous}</p>
+                        <div>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Possible Interpretations (Not Confirmed)
+                          </span>
+                          <ul className="mt-1 list-disc list-inside space-y-1 text-xs text-slate-400">
+                            {amb.possibleInterpretations.map((interp) => (
+                              <li key={interp}>{interp}</li>
+                            ))}
+                          </ul>
+                        </div>
+                        <p className="text-xs text-indigo-300">
+                          Needed: {amb.informationNeeded}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab === 'missing' && (
+                  <div className="space-y-3">
+                    {brief.missingDecisions.map((m) => (
+                      <div
+                        key={m.id}
+                        className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <FileSearch className="h-4 w-4 text-sky-400" />
+                            <span className="text-sm font-semibold text-white">
+                              {m.missingDecision}
+                            </span>
+                          </div>
+                          <span className="rounded-full bg-sky-500/10 border border-sky-500/25 px-2 py-0.5 text-[11px] uppercase text-sky-300">
+                            {m.priority}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-300">{m.whyItMatters}</p>
+                        <p className="text-xs text-slate-400">
+                          <strong>Impact if unresolved:</strong> {m.impactIfUnresolved}
+                        </p>
+                        <p className="text-xs text-indigo-300">
+                          <strong>Suggested question:</strong> {m.recommendedQuestion}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab === 'contradictions' && (
+                  <div className="space-y-3">
+                    {brief.contradictions.length === 0 ? (
+                      <p className="text-sm text-slate-400">No contradictions detected.</p>
+                    ) : (
+                      brief.contradictions.map((c) => (
+                        <div
+                          key={c.id}
+                          className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 space-y-2.5"
+                        >
+                          <div className="flex items-center gap-2 text-rose-300 font-semibold text-sm">
+                            <AlertTriangle className="h-4 w-4" />
+                            <span>
+                              {c.conflictingStatements[0]} vs. {c.conflictingStatements[1]}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-300">{c.whyConflict}</p>
+                          <div className="flex flex-wrap gap-2">
+                            {c.sourceQuotes.map((q) => (
+                              <button
+                                key={q}
+                                onClick={() => handleLocateQuote(q)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/25 bg-slate-950/60 px-2.5 py-1 text-xs text-rose-200 hover:border-rose-400"
+                              >
+                                <Quote className="h-3 w-3" />
+                                &ldquo;{q}&rdquo;
+                              </button>
+                            ))}
+                          </div>
+                          <p className="text-xs text-indigo-300">
+                            Clarification needed: {c.clarificationNeeded}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {activeTab === 'dependencies' && (
+                  <div className="space-y-3">
+                    {brief.dependencies.map((dep) => (
+                      <div
+                        key={dep.id}
+                        className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-sm font-medium text-white">
+                            <GitBranch className="h-4 w-4 text-indigo-400" />
+                            <span>
+                              {dep.sourceRequirement} &rarr; {dep.dependentComponent}
+                            </span>
+                          </div>
+                          <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+                            {dep.dependencyType}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400">{dep.rationale}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab === 'deliverables' && (
+                  <div className="space-y-3">
+                    {brief.deliverables.map((del) => (
+                      <div
+                        key={del.id}
+                        className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={del.completed}
+                              onChange={() => toggleDeliverableComplete(del.id)}
+                              className="h-4 w-4 rounded border-slate-700 bg-slate-900 text-indigo-600"
+                            />
+                            <span
+                              className={`text-sm font-semibold ${
+                                del.completed ? 'line-through text-slate-500' : 'text-white'
+                              }`}
+                            >
+                              {del.title}
+                            </span>
+                            <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+                              {del.classification}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => toggleDeliverableApproval(del.id, 'approved')}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs border ${
+                                del.approvalState === 'approved'
+                                  ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
+                                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              Approve
+                            </button>
+                            <button
+                              onClick={() => toggleDeliverableApproval(del.id, 'rejected')}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs border ${
+                                del.approvalState === 'rejected'
+                                  ? 'border-rose-500 bg-rose-500/20 text-rose-200'
+                                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              <XCircle className="h-3 w-3" />
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-slate-400">{del.description}</p>
+
+                        {del.acceptanceCriteria.length > 0 && (
+                          <div className="pt-1 space-y-1">
+                            <div className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-slate-400">
+                              <ListChecks className="h-3.5 w-3.5" />
+                              Acceptance Criteria
+                            </div>
+                            {del.acceptanceCriteria.map((ac) => (
+                              <p key={ac.id} className="text-xs text-slate-300 pl-4">
+                                • {ac.criterion}{' '}
+                                {ac.isProposed && (
+                                  <span className="text-amber-400">(Proposed)</span>
+                                )}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab === 'questions' && (
+                  <div className="space-y-3">
+                    {brief.clientQuestions.map((q) => (
+                      <div
+                        key={q.id}
+                        className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-300">
+                            <HelpCircle className="h-3.5 w-3.5" />
+                            {q.priority.replace('_', ' ')} · {q.relatedTopic}
+                          </span>
+                          <button
+                            onClick={() => handleCopy(q.question, q.id)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                          >
+                            {copiedKey === q.id ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                        <p className="text-sm text-slate-100">{q.question}</p>
+                        <p className="text-xs text-slate-400">{q.rationale}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: number;
+  accent: string;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+      <div className="text-[11px] uppercase tracking-wider text-slate-400">{label}</div>
+      <div className={`mt-1 text-xl font-bold ${accent}`}>{value}</div>
+    </div>
+  );
+}

@@ -86,7 +86,7 @@ npm run dev:frontend
 ## Development Roadmap Progress
 
 - [x] **Phase 1: Architecture and project setup** — Monorepo workspaces (`shared`, `backend`, `frontend`), Zod JSON schemas for all 9 pipeline stages + evidence layer, Express `/api/health`, Vite + React + Tailwind + Framer Motion + Lucide setup, architecture docs & wireframes.
-- [ ] **Phase 2: Frontend UI and landing page**
+- [x] **Phase 2: Frontend UI and landing page** — SaaS Landing Page (hero, how it works, feature showcase, example analysis, benefits, footer), Split-Screen Analysis Workspace, 8-tab Analysis Dashboard, Scope Clarity Overview, quote traceability highlight, interactive deliverables/ambiguity controls, and Markdown brief copy.
 - [ ] **Phase 3: Backend and API structure**
 - [ ] **Phase 4: LLM integration and structured analysis**
 - [ ] **Phase 5: Evidence traceability and validation**
