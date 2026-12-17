@@ -7,14 +7,13 @@ import {
   AlertTriangle,
   GitBranch,
   HelpCircle,
-  ShieldCheck,
   Radar,
   Sparkles,
   Quote,
   XCircle,
-  Layers,
 } from 'lucide-react';
 import DocumentIntelligenceBg from './DocumentIntelligenceBg.js';
+import BriefReadyLogo from './BriefReadyLogo.js';
 
 interface LandingPageProps {
   onStartAnalyzing: () => void;
@@ -145,9 +144,7 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
       <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#3978E8] text-white shadow-sm shadow-[#3978E8]/25">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
+            <BriefReadyLogo size="md" />
             <span className="text-lg font-semibold tracking-tight text-[#172554]">
               BriefReady
             </span>
@@ -511,8 +508,8 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
       {/* Footer */}
       <footer className="border-t border-[#E2E8F0] bg-white px-6 py-8">
         <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#64748B]">
-          <div className="flex items-center gap-2 text-[#172554] font-semibold">
-            <Layers className="h-4 w-4 text-[#3978E8]" />
+          <div className="flex items-center gap-2.5 text-[#172554] font-semibold">
+            <BriefReadyLogo size="sm" />
             BriefReady — Project Requirement Intelligence Platform
           </div>
           <p>Evidence-backed scope clarity before a single line of code is written.</p>

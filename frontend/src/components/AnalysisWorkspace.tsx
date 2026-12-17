@@ -16,7 +16,6 @@ import {
   Radar,
   RotateCcw,
   Scale,
-  ShieldCheck,
   Sparkles,
   FileSearch,
   GitBranch,
@@ -24,6 +23,7 @@ import {
   XCircle,
   Info,
 } from 'lucide-react';
+import BriefReadyLogo from './BriefReadyLogo.js';
 import type {
   AskBriefReadyResponse,
   PipelineStageStatus,
@@ -395,9 +395,7 @@ export default function AnalysisWorkspace({
               Home
             </motion.button>
             <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3978E8] text-white shadow-sm">
-                <ShieldCheck className="h-4 w-4" />
-              </div>
+              <BriefReadyLogo size="sm" />
               <span className="font-semibold tracking-tight text-[#172554]">BriefReady</span>
               <span className="hidden sm:inline-block rounded-md border border-[#69B9AD]/40 bg-[#69B9AD]/10 px-2 py-0.5 text-[11px] font-medium text-[#172554]">
                 Workspace
