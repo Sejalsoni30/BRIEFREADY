@@ -68,6 +68,20 @@ class MockLlmClient implements LlmClient {
     if (input.stageName.includes('Stage 5')) {
       return input.schema.parse({ contradictions: [] });
     }
+    if (input.stageName.includes('Stage 6')) {
+      return input.schema.parse({
+        dependencies: [
+          {
+            id: 'DEP-1',
+            sourceRequirement: 'Stripe checkout (REQ-1)',
+            dependentComponent: 'Stripe Webhook Handler',
+            dependencyType: 'explicit',
+            rationale: 'Payment confirmation requires webhook verification.',
+          },
+        ],
+        unresolvedScopeDecisions: ['Target launch date'],
+      });
+    }
     if (input.stageName.includes('Stage 8')) {
       return input.schema.parse({
         deliverables: [

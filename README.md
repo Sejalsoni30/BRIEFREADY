@@ -91,7 +91,7 @@ npm run dev:frontend
 - [x] **Phase 4: LLM integration and structured analysis** — `@google/genai` structured JSON client with automatic Zod validation & retry recovery, Stage 1 (Request Understanding), Stage 2 (Requirement Extraction), Stage 8 (Deliverables & Acceptance Criteria), Stage 9 (Brief Synthesis), and `ModularBriefPipeline` orchestrator.
 - [x] **Phase 5: Evidence traceability and validation** — Deterministic `validateBriefEvidence()` gate verifying quotes against `originalRequest`, auto-downgrading unsupported claims/deliverables, flagging duplicates, and generating `ValidationReport`.
 - [x] **Phase 6: Ambiguity, missing information and contradiction detection** — Parallel execution of Stage 2 (Requirements), Stage 3 (Ambiguity Intelligence), and Stage 4 (Missing Decisions), followed by Stage 5 (Contradiction Detection with dual-quote verification).
-- [ ] **Phase 7: Scope Risk Radar and dependency intelligence**
-- [ ] **Phase 8: Editable briefs, checklist and client questions**
+- [x] **Phase 7: Scope Risk Radar and dependency intelligence** — Stage 6 (`Dependency & Scope Intelligence`) distinguishing `explicit`, `potential`, and `optional_recommendation` dependencies, plus `buildScopeRiskRadar()` and `computeScopeClarity()` with transparent methodology.
+- [ ] **Phase 8: Editable briefs, checklist, and client questions**
 - [ ] **Phase 9: Scope change comparison and Ask BriefReady**
 - [ ] **Phase 10: Testing, optimization and deployment preparation**

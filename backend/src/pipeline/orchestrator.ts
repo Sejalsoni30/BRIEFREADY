@@ -14,9 +14,11 @@ import { runStage2Requirements } from './stages/stage2Requirements.js';
 import { runStage3Ambiguities } from './stages/stage3Ambiguities.js';
 import { runStage4MissingInfo } from './stages/stage4MissingInfo.js';
 import { runStage5Contradictions } from './stages/stage5Contradictions.js';
+import { runStage6Dependencies } from './stages/stage6Dependencies.js';
 import { runStage8Deliverables } from './stages/stage8Deliverables.js';
 import { runStage9OverviewSynthesis } from './stages/stage9Synthesis.js';
 import { validateBriefEvidence } from './validation/evidenceValidator.js';
+import { buildScopeRiskRadar, computeScopeClarity } from './intelligence/scopeRiskRadar.js';
 
 export class ModularBriefPipeline implements BriefPipelineService {
   constructor(private readonly llm: LlmClient) {}
@@ -61,15 +63,21 @@ export class ModularBriefPipeline implements BriefPipelineService {
       }),
     ]);
 
-    // Stage 5: Contradiction Detection
+    // Parallel Stage 5 & 6: Contradictions + Dependencies
     emit(5, 'Contradiction Detection', 'running');
-    const t5 = Date.now();
-    const contradictionOutput = await runStage5Contradictions(
-      this.llm,
-      requestText,
-      reqOutput.requirements
-    );
-    emit(5, 'Contradiction Detection', 'completed', Date.now() - t5);
+    emit(6, 'Dependency & Scope Intelligence', 'running');
+    const tParallel2 = Date.now();
+
+    const [contradictionOutput, dependencyOutput] = await Promise.all([
+      runStage5Contradictions(this.llm, requestText, reqOutput.requirements).then((res) => {
+        emit(5, 'Contradiction Detection', 'completed', Date.now() - tParallel2);
+        return res;
+      }),
+      runStage6Dependencies(this.llm, requestText, reqOutput.requirements).then((res) => {
+        emit(6, 'Dependency & Scope Intelligence', 'completed', Date.now() - tParallel2);
+        return res;
+      }),
+    ]);
 
     // Stage 8: Deliverables & Acceptance Criteria
     emit(8, 'Deliverables & Acceptance Criteria', 'running');
@@ -78,7 +86,7 @@ export class ModularBriefPipeline implements BriefPipelineService {
       this.llm,
       requestText,
       reqOutput.requirements,
-      []
+      dependencyOutput.unresolvedScopeDecisions
     );
     emit(8, 'Deliverables & Acceptance Criteria', 'completed', Date.now() - t8);
 
@@ -103,10 +111,19 @@ export class ModularBriefPipeline implements BriefPipelineService {
     );
     emit(9, 'Final Brief Synthesis', 'completed', Date.now() - t9);
 
-    const confirmedCount = validated.requirements.filter(
-      (r) => r.evidenceStatus === 'confirmed'
-    ).length;
-    const unverifiedCount = validated.requirements.length - confirmedCount;
+    const scopeRisks = buildScopeRiskRadar({
+      contradictions: validated.contradictions,
+      missingDecisions: missingOutput.missingDecisions,
+      ambiguities: ambiguityOutput.ambiguities,
+    });
+
+    const clarityOverview = computeScopeClarity({
+      requirements: validated.requirements,
+      ambiguities: ambiguityOutput.ambiguities,
+      missingDecisions: missingOutput.missingDecisions,
+      contradictions: validated.contradictions,
+      questions: [],
+    });
 
     return {
       id: randomUUID(),
@@ -118,22 +135,12 @@ export class ModularBriefPipeline implements BriefPipelineService {
       ambiguities: ambiguityOutput.ambiguities,
       missingDecisions: missingOutput.missingDecisions,
       contradictions: validated.contradictions,
-      dependencies: [],
-      unresolvedScopeDecisions: [],
+      dependencies: dependencyOutput.dependencies,
+      unresolvedScopeDecisions: dependencyOutput.unresolvedScopeDecisions,
       deliverables: validated.deliverables,
       clientQuestions: [],
-      scopeRisks: [],
-      clarityOverview: {
-        totalConfirmedRequirements: confirmedCount,
-        totalInferredOrUnverified: unverifiedCount,
-        ambiguitiesDetected: ambiguityOutput.ambiguities.length,
-        missingDecisionsCount: missingOutput.missingDecisions.length,
-        contradictionsFound: validated.contradictions.length,
-        questionsRequiringAnswers: 0,
-        clarityScore: confirmedCount > 0 ? 68 : 35,
-        scoreMethodology:
-          'Heuristic index based on confirmed requirements vs. ambiguities, missing decisions, and contradictions. Never a probability of project success.',
-      },
+      scopeRisks,
+      clarityOverview,
       validationReport: validated.validationReport,
     };
   }
