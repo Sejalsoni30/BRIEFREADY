@@ -400,7 +400,7 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
           </div>
 
           {/* Scenario Switcher Pills */}
-          <div className="flex flex-wrap gap-2 mb-6">
+          <div className="relative z-0 flex flex-wrap gap-2 mb-6">
             {INTERACTIVE_PREVIEWS.map((item, idx) => (
               <button
                 key={item.id}
@@ -415,10 +415,10 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
                   <motion.span
                     layoutId="landingPreviewPill"
                     transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-                    className="absolute inset-0 rounded-xl bg-[#3978E8] shadow-sm -z-10"
+                    className="absolute inset-0 z-0 rounded-xl bg-[#3978E8] shadow-sm"
                   />
                 )}
-                {item.label}
+                <span className="relative z-10">{item.label}</span>
               </button>
             ))}
           </div>

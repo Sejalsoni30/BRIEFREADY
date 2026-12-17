@@ -689,7 +689,7 @@ export default function AnalysisWorkspace({
               </div>
 
               {/* Dashboard Tabs with Sliding Pill */}
-              <div className="flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3">
+              <div className="relative z-0 flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3">
                 {TABS.map((tab) => {
                   const isActive = activeTab === tab.id;
                   return (
@@ -704,10 +704,10 @@ export default function AnalysisWorkspace({
                         <motion.span
                           layoutId="workspaceTabPill"
                           transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                          className="absolute inset-0 rounded-xl bg-[#3978E8] shadow-sm -z-10"
+                          className="absolute inset-0 z-0 rounded-xl bg-[#3978E8] shadow-sm"
                         />
                       )}
-                      {tab.label}
+                      <span className="relative z-10">{tab.label}</span>
                     </button>
                   );
                 })}

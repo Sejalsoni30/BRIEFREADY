@@ -51,14 +51,25 @@ export class GeminiLlmClient implements LlmClient {
     systemInstruction,
     prompt,
     schema,
-    maxRetries = 2,
+    maxRetries = 3,
     timeoutMs = 30000,
   }: StructuredPromptInput<T>): Promise<T> {
     const ai = this.getClient();
+    const fallbackModels = Array.from(
+      new Set([
+        env.GEMINI_MODEL,
+        'gemini-2.5-flash-lite',
+        'gemini-3.1-flash-lite',
+        'gemini-3.5-flash',
+      ])
+    );
+
     let lastError = 'Unknown model response error';
     let currentPrompt = prompt;
+    let modelIdx = 0;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const modelToUse = fallbackModels[Math.min(modelIdx, fallbackModels.length - 1)];
       try {
         const timeoutPromise = new Promise<never>((_, reject) => {
           setTimeout(
@@ -69,7 +80,7 @@ export class GeminiLlmClient implements LlmClient {
 
         const response = await Promise.race([
           ai.models.generateContent({
-            model: env.GEMINI_MODEL,
+            model: modelToUse,
             contents: currentPrompt,
             config: {
               systemInstruction,
@@ -100,10 +111,12 @@ export class GeminiLlmClient implements LlmClient {
         const isTransient =
           lastError.includes('503') ||
           lastError.includes('429') ||
+          lastError.includes('404') ||
           lastError.includes('UNAVAILABLE') ||
           lastError.includes('RESOURCE_EXHAUSTED');
         if (isTransient && attempt < maxRetries) {
-          await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+          modelIdx++;
+          await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
           continue;
         }
       }
