@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: briefready-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm --workspace=shared run build && npm --workspace=backend run build
+    startCommand: npm --workspace=backend run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false

@@ -31,6 +31,7 @@ import type {
   ScopeComparisonResult,
 } from '@briefready/shared';
 import { EXAMPLE_PRESETS, DEMO_EXAMPLE_BRIEF } from '../data/examplePresets.js';
+import { apiUrl } from '../lib/api.js';
 
 interface AnalysisWorkspaceProps {
   initialBrief: ProjectBrief | null;
@@ -176,7 +177,7 @@ export default function AnalysisWorkspace({
     setStageStatuses(createInitialStageStatuses());
 
     try {
-      const response = await fetch('/api/analyze?stream=true', {
+      const response = await fetch(apiUrl('/api/analyze?stream=true'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ requestText }),
@@ -322,7 +323,7 @@ export default function AnalysisWorkspace({
     setAskLoading(true);
     setAskError(null);
     try {
-      const res = await fetch('/api/ask', {
+      const res = await fetch(apiUrl('/api/ask'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brief, question }),
@@ -347,7 +348,7 @@ export default function AnalysisWorkspace({
     setCompareLoading(true);
     setCompareError(null);
     try {
-      const res = await fetch('/api/compare', {
+      const res = await fetch(apiUrl('/api/compare'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

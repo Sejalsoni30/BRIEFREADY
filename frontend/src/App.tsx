@@ -3,6 +3,7 @@ import type { ProjectBrief } from '@briefready/shared';
 import LandingPage from './components/LandingPage.js';
 import AnalysisWorkspace from './components/AnalysisWorkspace.js';
 import { DEMO_EXAMPLE_BRIEF } from './data/examplePresets.js';
+import { apiUrl } from './lib/api.js';
 
 type ActiveView = 'landing' | 'workspace';
 
@@ -12,7 +13,7 @@ export default function App() {
   const [backendHealthy, setBackendHealthy] = useState<boolean | null>(null);
 
   useEffect(() => {
-    fetch('/api/health')
+    fetch(apiUrl('/api/health'))
       .then((res) => setBackendHealthy(res.ok))
       .catch(() => setBackendHealthy(false));
   }, []);
