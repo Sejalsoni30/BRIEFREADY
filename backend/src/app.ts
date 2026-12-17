@@ -8,9 +8,20 @@ import type { BriefPipelineService } from './pipeline/types.js';
 export function createApp(pipelineService?: BriefPipelineService) {
   const app = express();
 
+  const allowedOrigins = env.FRONTEND_URL.split(',')
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
   app.use(
     cors({
-      origin: env.FRONTEND_URL,
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        const normalized = origin.replace(/\/+$/, '');
+        if (allowedOrigins.includes('*') || allowedOrigins.includes(normalized)) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} not allowed by CORS`));
+      },
       credentials: false,
     })
   );

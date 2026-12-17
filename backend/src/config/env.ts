@@ -7,7 +7,7 @@ dotenv.config();
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+  FRONTEND_URL: z.string().min(1).default('http://localhost:5173'),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   MAX_REQUEST_CHARS: z.coerce.number().int().positive().default(20000),
