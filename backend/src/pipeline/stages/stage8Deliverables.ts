@@ -21,8 +21,8 @@ Generate a structured deliverables checklist separated into:
 - "unresolved": blocked by missing decisions or contradictions.
 
 For each deliverable, propose testable acceptance criteria with "isProposed": true (unless explicitly stated by client) and "approved": false.
-Use IDs DEL-1, DEL-2... and AC-1, AC-2...
-Return JSON: { "deliverables": [...] }.`,
+Every deliverable MUST include: id, title, description, classification, supportingQuote (optional), acceptanceCriteria (array of { id, criterion, isProposed, approved }).
+Return JSON: { "deliverables": [{ "id": "DEL-1", "title": "...", "description": "...", "classification": "confirmed", "supportingQuote": "...", "acceptanceCriteria": [{ "id": "AC-1", "criterion": "...", "isProposed": true, "approved": false }] }] }.`,
     prompt: `Requirements: ${JSON.stringify(requirements)}
 Unresolved Scope Decisions: ${JSON.stringify(unresolvedScopeDecisions)}
 

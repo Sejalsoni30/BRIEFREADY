@@ -63,17 +63,33 @@ const TABS: { id: DashboardTab; label: string }[] = [
   { id: 'compare', label: 'Scope Compare' },
 ];
 
-const PIPELINE_STAGES = [
-  '1. Request Understanding',
-  '2. Requirement Extraction',
-  '3. Ambiguity Intelligence',
-  '4. Missing Decisions',
-  '5. Contradiction Validation',
-  '6. Dependency Mapping',
-  '7. Client Questions',
-  '8. Deliverables & Criteria',
-  '9. Evidence Gate & Brief Synthesis',
+const PIPELINE_STAGES: {
+  number: number;
+  name: string;
+  description: string;
+}[] = [
+  { number: 1, name: '1. Request Understanding', description: 'Category, domain, users & constraints' },
+  { number: 2, name: '2. Requirement Extraction', description: 'Quote-backed requirements' },
+  { number: 3, name: '3. Ambiguity Intelligence', description: 'Vague terms & interpretations' },
+  { number: 4, name: '4. Missing Decisions', description: 'Budget, timeline & scope gaps' },
+  { number: 5, name: '5. Contradiction Validation', description: 'Conflicting client statements' },
+  { number: 6, name: '6. Dependency Mapping', description: 'Explicit & potential dependencies' },
+  { number: 7, name: '7. Client Questions', description: 'Prioritized blocker questions' },
+  { number: 8, name: '8. Deliverables & Criteria', description: 'Confirmed vs. proposed checklist' },
+  { number: 9, name: '9. Evidence Gate & Synthesis', description: 'Quote verification & brief' },
 ];
+
+function createInitialStageStatuses(): Record<number, PipelineStageStatus> {
+  const initial: Record<number, PipelineStageStatus> = {};
+  for (const s of PIPELINE_STAGES) {
+    initial[s.number] = {
+      stageNumber: s.number,
+      stageName: s.name,
+      status: 'pending',
+    };
+  }
+  return initial;
+}
 
 export default function AnalysisWorkspace({
   initialBrief,
@@ -94,7 +110,10 @@ export default function AnalysisWorkspace({
   });
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [currentStageIndex, setCurrentStageIndex] = useState<number>(-1);
+  const [stageStatuses, setStageStatuses] = useState<Record<number, PipelineStageStatus>>(
+    createInitialStageStatuses
+  );
+  const [hasPipelineRun, setHasPipelineRun] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [highlightedQuote, setHighlightedQuote] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -153,7 +172,8 @@ export default function AnalysisWorkspace({
 
     setErrorMessage(null);
     setIsAnalyzing(true);
-    setCurrentStageIndex(0);
+    setHasPipelineRun(true);
+    setStageStatuses(createInitialStageStatuses());
 
     try {
       const response = await fetch('/api/analyze?stream=true', {
@@ -192,7 +212,13 @@ export default function AnalysisWorkspace({
 
             if (eventLine === 'stage') {
               const stageStatus = JSON.parse(dataLine) as PipelineStageStatus;
-              setCurrentStageIndex(Math.max(0, stageStatus.stageNumber - 1));
+              setStageStatuses((prev) => ({
+                ...prev,
+                [stageStatus.stageNumber]: stageStatus,
+              }));
+            } else if (eventLine === 'error') {
+              const errPayload = JSON.parse(dataLine) as { error?: string };
+              throw new Error(errPayload.error || 'Pipeline stage failed');
             } else if (eventLine === 'complete') {
               const data = JSON.parse(dataLine) as ProjectBrief;
               setBrief(data);
@@ -211,7 +237,6 @@ export default function AnalysisWorkspace({
       );
     } finally {
       setIsAnalyzing(false);
-      setCurrentStageIndex(-1);
     }
   };
 
@@ -552,28 +577,58 @@ export default function AnalysisWorkspace({
 
         {/* Right Panel: Processing Status & Analysis Dashboard */}
         <section className="lg:col-span-7 p-5 sm:p-6 flex flex-col gap-5 bg-[#F8FAFC] overflow-y-auto">
-          {isAnalyzing && (
+          {(isAnalyzing || (hasPipelineRun && errorMessage)) && (
             <div className="rounded-2xl border border-[#3978E8]/30 bg-white p-5 space-y-3 shadow-sm">
-              <div className="flex items-center justify-between text-sm font-semibold text-[#3978E8]">
-                <span>Running Multi-Stage Intelligence Pipeline</span>
-                <span className="font-mono text-xs">
-                  Stage {Math.max(1, currentStageIndex + 1)} / {PIPELINE_STAGES.length}
+              <div className="flex items-center justify-between text-sm font-semibold text-[#172554]">
+                <span>9-Stage Intelligence Pipeline Execution</span>
+                <span className="font-mono text-xs text-[#3978E8]">
+                  {Object.values(stageStatuses).filter((s) => s.status === 'completed' || s.status === 'needs_review').length} / 9 Completed
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {PIPELINE_STAGES.map((stage, idx) => (
-                  <div
-                    key={stage}
-                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                      idx <= currentStageIndex
-                        ? 'border-[#3978E8]/30 bg-[#3978E8]/10 text-[#172554]'
-                        : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'
-                    }`}
-                  >
-                    {stage}
-                  </div>
-                ))}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {PIPELINE_STAGES.map((stage) => {
+                  const st = stageStatuses[stage.number]?.status ?? 'pending';
+                  const durationMs = stageStatuses[stage.number]?.durationMs;
+                  const badgeStyle =
+                    st === 'completed'
+                      ? 'border-[#16A34A]/35 bg-[#16A34A]/10 text-[#16A34A]'
+                      : st === 'needs_review'
+                      ? 'border-[#D99A32]/35 bg-[#D99A32]/10 text-[#D99A32]'
+                      : st === 'failed'
+                      ? 'border-[#DC5555]/35 bg-[#DC5555]/10 text-[#DC5555]'
+                      : st === 'running'
+                      ? 'border-[#3978E8]/40 bg-[#3978E8]/10 text-[#3978E8]'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]';
+                  return (
+                    <div
+                      key={stage.number}
+                      className={`rounded-xl border p-2.5 space-y-1 ${badgeStyle}`}
+                    >
+                      <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+                        <span className="truncate">{stage.name}</span>
+                        <span className="uppercase text-[10px] shrink-0">
+                          {st.replace('_', ' ')}
+                        </span>
+                      </div>
+                      <p className="text-[11px] opacity-80 truncate">{stage.description}</p>
+                      {typeof durationMs === 'number' && (
+                        <p className="font-mono text-[10px] opacity-75">{durationMs} ms</p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
+              {errorMessage && !isAnalyzing && (
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
+                  <span className="text-xs text-[#DC5555] font-medium">{errorMessage}</span>
+                  <button
+                    onClick={handleAnalyze}
+                    className="shrink-0 rounded-lg bg-[#3978E8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2d68d4]"
+                  >
+                    Retry Analysis
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

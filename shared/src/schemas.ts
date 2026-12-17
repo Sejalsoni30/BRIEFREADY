@@ -12,17 +12,26 @@ export const EvidenceStatusSchema = z.enum([
 ]);
 export type EvidenceStatus = z.infer<typeof EvidenceStatusSchema>;
 
-export const PriorityLevelSchema = z.enum(['critical', 'high', 'medium', 'low']);
+const toLowerString = (v: unknown) =>
+  typeof v === 'string' ? v.trim().toLowerCase().replace(/\s+/g, '_') : v;
+
+export const PriorityLevelSchema = z.preprocess(
+  toLowerString,
+  z.enum(['critical', 'high', 'medium', 'low'])
+);
 export type PriorityLevel = z.infer<typeof PriorityLevelSchema>;
 
-export const RequirementCategorySchema = z.enum([
-  'functional',
-  'non_functional',
-  'business',
-  'design',
-  'technical',
-  'constraint',
-]);
+export const RequirementCategorySchema = z.preprocess(
+  toLowerString,
+  z.enum([
+    'functional',
+    'non_functional',
+    'business',
+    'design',
+    'technical',
+    'constraint',
+  ])
+);
 export type RequirementCategory = z.infer<typeof RequirementCategorySchema>;
 
 // ============================================================================
@@ -88,22 +97,44 @@ export type AmbiguityAnalysisOutput = z.infer<typeof AmbiguityAnalysisOutputSche
 // Stage 4: Missing Information Detection Engine
 // ============================================================================
 
-export const MissingDimensionSchema = z.enum([
-  'pages_or_screens',
-  'features_and_workflows',
-  'target_audience',
-  'design_references',
-  'content_ownership',
-  'technology_constraints',
-  'authentication',
-  'third_party_services',
-  'budget',
-  'timeline',
-  'deployment',
-  'maintenance',
-  'acceptance_criteria',
-  'other',
-]);
+export const MissingDimensionSchema = z.preprocess(
+  (v) => {
+    const norm = toLowerString(v);
+    const allowed = [
+      'pages_or_screens',
+      'features_and_workflows',
+      'target_audience',
+      'design_references',
+      'content_ownership',
+      'technology_constraints',
+      'authentication',
+      'third_party_services',
+      'budget',
+      'timeline',
+      'deployment',
+      'maintenance',
+      'acceptance_criteria',
+      'other',
+    ];
+    return typeof norm === 'string' && allowed.includes(norm) ? norm : 'other';
+  },
+  z.enum([
+    'pages_or_screens',
+    'features_and_workflows',
+    'target_audience',
+    'design_references',
+    'content_ownership',
+    'technology_constraints',
+    'authentication',
+    'third_party_services',
+    'budget',
+    'timeline',
+    'deployment',
+    'maintenance',
+    'acceptance_criteria',
+    'other',
+  ])
+);
 export type MissingDimension = z.infer<typeof MissingDimensionSchema>;
 
 export const MissingDecisionSchema = z.object({
@@ -146,11 +177,10 @@ export type ContradictionAnalysisOutput = z.infer<typeof ContradictionAnalysisOu
 // Stage 6: Dependency & Scope Intelligence Engine
 // ============================================================================
 
-export const DependencyTypeSchema = z.enum([
-  'explicit',
-  'potential',
-  'optional_recommendation',
-]);
+export const DependencyTypeSchema = z.preprocess(
+  toLowerString,
+  z.enum(['explicit', 'potential', 'optional_recommendation'])
+);
 export type DependencyType = z.infer<typeof DependencyTypeSchema>;
 
 export const DependencyItemSchema = z.object({
@@ -173,12 +203,15 @@ export type DependencyAnalysisOutput = z.infer<typeof DependencyAnalysisOutputSc
 // Stage 7: Client Question Generation Engine
 // ============================================================================
 
-export const QuestionPrioritySchema = z.enum([
-  'critical_blocker',
-  'important_scope',
-  'timeline_budget',
-  'optional_enhancement',
-]);
+export const QuestionPrioritySchema = z.preprocess(
+  toLowerString,
+  z.enum([
+    'critical_blocker',
+    'important_scope',
+    'timeline_budget',
+    'optional_enhancement',
+  ])
+);
 export type QuestionPriority = z.infer<typeof QuestionPrioritySchema>;
 
 export const ClientQuestionSchema = z.object({
@@ -201,11 +234,10 @@ export type ClientQuestionsOutput = z.infer<typeof ClientQuestionsOutputSchema>;
 // Stage 8: Deliverables & Acceptance Criteria Engine
 // ============================================================================
 
-export const DeliverableClassificationSchema = z.enum([
-  'confirmed',
-  'proposed',
-  'unresolved',
-]);
+export const DeliverableClassificationSchema = z.preprocess(
+  toLowerString,
+  z.enum(['confirmed', 'proposed', 'unresolved'])
+);
 export type DeliverableClassification = z.infer<typeof DeliverableClassificationSchema>;
 
 export const AcceptanceCriterionSchema = z.object({
@@ -332,8 +364,9 @@ export type AnalyzeRequestPayload = z.infer<typeof AnalyzeRequestPayloadSchema>;
 export const PipelineStageStatusSchema = z.object({
   stageNumber: z.number().int().min(1).max(10),
   stageName: z.string().min(1),
-  status: z.enum(['pending', 'running', 'completed', 'failed']),
+  status: z.enum(['pending', 'running', 'completed', 'failed', 'needs_review']),
   durationMs: z.number().nonnegative().optional(),
+  message: z.string().optional(),
 });
 export type PipelineStageStatus = z.infer<typeof PipelineStageStatusSchema>;
 

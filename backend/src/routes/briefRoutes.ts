@@ -38,12 +38,19 @@ export function createBriefRouter(pipelineService?: BriefPipelineService) {
           res.setHeader('Cache-Control', 'no-cache');
           res.setHeader('Connection', 'keep-alive');
 
-          const brief = await service.analyzeRequest(requestText, (status) => {
-            res.write(`event: stage\ndata: ${JSON.stringify(status)}\n\n`);
-          });
+          try {
+            const brief = await service.analyzeRequest(requestText, (status) => {
+              res.write(`event: stage\ndata: ${JSON.stringify(status)}\n\n`);
+            });
 
-          res.write(`event: complete\ndata: ${JSON.stringify(brief)}\n\n`);
-          res.end();
+            res.write(`event: complete\ndata: ${JSON.stringify(brief)}\n\n`);
+            res.end();
+          } catch (streamErr) {
+            const message =
+              streamErr instanceof Error ? streamErr.message : 'Pipeline execution failed';
+            res.write(`event: error\ndata: ${JSON.stringify({ error: message })}\n\n`);
+            res.end();
+          }
           return;
         }
 

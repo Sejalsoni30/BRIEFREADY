@@ -9,6 +9,7 @@ export interface StructuredPromptInput<T> {
   prompt: string;
   schema: ZodType<T, ZodTypeDef, unknown>;
   maxRetries?: number;
+  timeoutMs?: number;
 }
 
 export interface LlmClient {
@@ -51,6 +52,7 @@ export class GeminiLlmClient implements LlmClient {
     prompt,
     schema,
     maxRetries = 2,
+    timeoutMs = 30000,
   }: StructuredPromptInput<T>): Promise<T> {
     const ai = this.getClient();
     let lastError = 'Unknown model response error';
@@ -58,15 +60,25 @@ export class GeminiLlmClient implements LlmClient {
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        const response = await ai.models.generateContent({
-          model: env.GEMINI_MODEL,
-          contents: currentPrompt,
-          config: {
-            systemInstruction,
-            responseMimeType: 'application/json',
-            temperature: 0.15,
-          },
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          setTimeout(
+            () => reject(new Error(`Stage "${stageName}" timed out after ${timeoutMs}ms`)),
+            timeoutMs
+          );
         });
+
+        const response = await Promise.race([
+          ai.models.generateContent({
+            model: env.GEMINI_MODEL,
+            contents: currentPrompt,
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              temperature: 0.15,
+            },
+          }),
+          timeoutPromise,
+        ]);
 
         const text = response.text;
         if (!text) {
@@ -85,6 +97,15 @@ export class GeminiLlmClient implements LlmClient {
           .join('; ');
       } catch (err: unknown) {
         lastError = err instanceof Error ? err.message : 'Invalid JSON output';
+        const isTransient =
+          lastError.includes('503') ||
+          lastError.includes('429') ||
+          lastError.includes('UNAVAILABLE') ||
+          lastError.includes('RESOURCE_EXHAUSTED');
+        if (isTransient && attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+          continue;
+        }
       }
 
       currentPrompt = `${prompt}\n\nPREVIOUS OUTPUT FAILED VALIDATION (${stageName}): ${lastError}\nReturn ONLY valid JSON matching the required schema.`;

@@ -23,8 +23,8 @@ Rules:
 - Prioritize: "critical_blocker", "important_scope", "timeline_budget", "optional_enhancement".
 - NEVER ask questions whose answers are already explicitly present in the original request.
 - Merge overlapping questions from ambiguities, missing decisions, and contradictions.
-- Use IDs Q-1, Q-2, etc.
-Return JSON: { "questions": [...] }.`,
+- Every item MUST include: id, question, priority, rationale, relatedTopic.
+Return JSON: { "questions": [{ "id": "Q-1", "question": "...", "priority": "critical_blocker", "rationale": "...", "relatedTopic": "..." }] }.`,
     prompt: `Ambiguities: ${JSON.stringify(ambiguities)}
 Missing Decisions: ${JSON.stringify(missingDecisions)}
 Contradictions: ${JSON.stringify(contradictions)}

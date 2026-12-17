@@ -32,83 +32,100 @@ export class ModularBriefPipeline implements BriefPipelineService {
     const emit = (
       stageNumber: number,
       stageName: string,
-      status: 'pending' | 'running' | 'completed' | 'failed',
-      durationMs?: number
+      status: 'pending' | 'running' | 'completed' | 'failed' | 'needs_review',
+      durationMs?: number,
+      message?: string
     ) => {
-      onProgress?.({ stageNumber, stageName, status, durationMs });
+      onProgress?.({ stageNumber, stageName, status, durationMs, message });
     };
 
-    // Stage 1: Request Understanding
-    emit(1, 'Request Understanding', 'running');
-    const t1 = Date.now();
-    const understanding = await runStage1Understanding(this.llm, requestText);
-    emit(1, 'Request Understanding', 'completed', Date.now() - t1);
+    const runTrackedStage = async <T>(
+      stageNumber: number,
+      stageName: string,
+      fn: () => Promise<T>,
+      deferCompleted = false
+    ): Promise<T> => {
+      emit(stageNumber, stageName, 'running');
+      const start = Date.now();
+      try {
+        const result = await fn();
+        if (!deferCompleted) {
+          emit(stageNumber, stageName, 'completed', Date.now() - start);
+        }
+        return result;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : `${stageName} failed`;
+        emit(stageNumber, stageName, 'failed', Date.now() - start, message);
+        throw err;
+      }
+    };
+
+    // Stage 1: Request Understanding (critical foundation stage)
+    const understanding = await runTrackedStage(1, 'Request Understanding', () =>
+      runStage1Understanding(this.llm, requestText)
+    );
 
     // Parallel Fan-Out: Stages 2, 3, 4
-    emit(2, 'Requirement Extraction', 'running');
-    emit(3, 'Ambiguity Intelligence', 'running');
-    emit(4, 'Missing Information Detection', 'running');
-    const tParallel1 = Date.now();
-
     const [reqOutput, ambiguityOutput, missingOutput] = await Promise.all([
-      runStage2Requirements(this.llm, requestText, understanding).then((res) => {
-        emit(2, 'Requirement Extraction', 'completed', Date.now() - tParallel1);
-        return res;
-      }),
-      runStage3Ambiguities(this.llm, requestText, understanding).then((res) => {
-        emit(3, 'Ambiguity Intelligence', 'completed', Date.now() - tParallel1);
-        return res;
-      }),
-      runStage4MissingInfo(this.llm, requestText, understanding).then((res) => {
-        emit(4, 'Missing Information Detection', 'completed', Date.now() - tParallel1);
-        return res;
-      }),
+      runTrackedStage(2, 'Requirement Extraction', () =>
+        runStage2Requirements(this.llm, requestText, understanding)
+      ),
+      runTrackedStage(3, 'Ambiguity Intelligence', () =>
+        runStage3Ambiguities(this.llm, requestText, understanding)
+      ),
+      runTrackedStage(4, 'Missing Information Detection', () =>
+        runStage4MissingInfo(this.llm, requestText, understanding)
+      ),
     ]);
 
     // Parallel Stage 5 & 6: Contradictions + Dependencies
-    emit(5, 'Contradiction Detection', 'running');
-    emit(6, 'Dependency & Scope Intelligence', 'running');
-    const tParallel2 = Date.now();
-
     const [contradictionOutput, dependencyOutput] = await Promise.all([
-      runStage5Contradictions(this.llm, requestText, reqOutput.requirements).then((res) => {
-        emit(5, 'Contradiction Detection', 'completed', Date.now() - tParallel2);
-        return res;
-      }),
-      runStage6Dependencies(this.llm, requestText, reqOutput.requirements).then((res) => {
-        emit(6, 'Dependency & Scope Intelligence', 'completed', Date.now() - tParallel2);
-        return res;
-      }),
+      runTrackedStage(5, 'Contradiction Detection', () =>
+        runStage5Contradictions(this.llm, requestText, reqOutput.requirements)
+      ),
+      runTrackedStage(6, 'Dependency & Scope Intelligence', () =>
+        runStage6Dependencies(this.llm, requestText, reqOutput.requirements)
+      ),
     ]);
 
     // Parallel Stage 7 & 8: Client Questions + Deliverables
-    emit(7, 'Client Question Generation', 'running');
-    emit(8, 'Deliverables & Acceptance Criteria', 'running');
-    const tParallel3 = Date.now();
-
     const [questionsOutput, deliverablesOutput] = await Promise.all([
-      runStage7Questions(
-        this.llm,
-        requestText,
-        ambiguityOutput.ambiguities,
-        missingOutput.missingDecisions,
-        contradictionOutput.contradictions
-      ).then((res) => {
-        emit(7, 'Client Question Generation', 'completed', Date.now() - tParallel3);
-        return res;
-      }),
-      runStage8Deliverables(
-        this.llm,
-        requestText,
-        reqOutput.requirements,
-        dependencyOutput.unresolvedScopeDecisions
-      ).then((res) => {
-        emit(8, 'Deliverables & Acceptance Criteria', 'completed', Date.now() - tParallel3);
-        return res;
-      }),
+      runTrackedStage(7, 'Client Question Generation', () =>
+        runStage7Questions(
+          this.llm,
+          requestText,
+          ambiguityOutput.ambiguities,
+          missingOutput.missingDecisions,
+          contradictionOutput.contradictions
+        )
+      ),
+      runTrackedStage(8, 'Deliverables & Acceptance Criteria', () =>
+        runStage8Deliverables(
+          this.llm,
+          requestText,
+          reqOutput.requirements,
+          dependencyOutput.unresolvedScopeDecisions
+        )
+      ),
     ]);
 
-    // Evidence Validation Gate
+    // Deterministic Evidence Validation Gate + Stage 9 Synthesis
+    const t9 = Date.now();
+    const overview = await runTrackedStage(
+      9,
+      'Evidence Gate & Brief Synthesis',
+      async () =>
+        runStage9OverviewSynthesis(
+          this.llm,
+          understanding,
+          reqOutput.requirements,
+          ambiguityOutput.ambiguities,
+          missingOutput.missingDecisions,
+          contradictionOutput.contradictions
+        ),
+      true
+    );
+
     const validated = validateBriefEvidence({
       originalRequest: requestText,
       requirements: reqOutput.requirements,
@@ -116,18 +133,15 @@ export class ModularBriefPipeline implements BriefPipelineService {
       deliverables: deliverablesOutput.deliverables,
     });
 
-    // Stage 9: Final Brief Synthesis
-    emit(9, 'Final Brief Synthesis', 'running');
-    const t9 = Date.now();
-    const overview = await runStage9OverviewSynthesis(
-      this.llm,
-      understanding,
-      validated.requirements,
-      ambiguityOutput.ambiguities,
-      missingOutput.missingDecisions,
-      validated.contradictions
+    emit(
+      9,
+      'Evidence Gate & Brief Synthesis',
+      validated.validationReport.needsReview ? 'needs_review' : 'completed',
+      Date.now() - t9,
+      validated.validationReport.needsReview
+        ? `${validated.validationReport.issues.length} validation note(s) flagged for review`
+        : undefined
     );
-    emit(9, 'Final Brief Synthesis', 'completed', Date.now() - t9);
 
     const scopeRisks = buildScopeRiskRadar({
       contradictions: validated.contradictions,
