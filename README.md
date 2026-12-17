@@ -67,10 +67,15 @@ Add your `GEMINI_API_KEY` when running LLM-powered stages (Phase 4+).
 
 ### 3. Build & Verify
 ```bash
-npm run test:schemas
+npm test
 npm run typecheck
 npm run build
 ```
+
+### Documentation
+- [System Architecture & Wireframes](docs/ARCHITECTURE.md)
+- [Evaluation Suite & Trust Verification](docs/EVALUATION.md)
+- [Deployment Guide](docs/DEPLOYMENT.md)
 
 ### 4. Run in Development
 ```bash
@@ -94,4 +99,4 @@ npm run dev:frontend
 - [x] **Phase 7: Scope Risk Radar and dependency intelligence** — Stage 6 (`Dependency & Scope Intelligence`) distinguishing `explicit`, `potential`, and `optional_recommendation` dependencies, plus `buildScopeRiskRadar()` and `computeScopeClarity()` with transparent methodology.
 - [x] **Phase 8: Editable briefs, checklist, and client questions** — Stage 7 (`Client Question Generation`) prioritizing blockers without duplicating explicit answers, inline editing for overview/deliverables/questions, `localStorage` persistence, JSON export, and SSE stage streaming.
 - [x] **Phase 9: Scope change comparison and Ask BriefReady** — Grounded `POST /api/ask` separating direct evidence quotes from analytical inferences, genuine two-version `POST /api/compare` diffing, and interactive frontend tabs.
-- [ ] **Phase 10: Testing, optimization and deployment preparation**
+- [x] **Phase 10: Testing, optimization and deployment preparation** — 15-case diverse client request evaluation suite, deterministic trust/traceability verification across all cases, [docs/EVALUATION.md](docs/EVALUATION.md), and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
