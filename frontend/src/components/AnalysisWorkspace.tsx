@@ -8,11 +8,13 @@ import {
   AlertTriangle,
   HelpCircle,
   Layers,
+  MessageSquare,
   Pencil,
   Play,
   Quote,
   Radar,
   RotateCcw,
+  Scale,
   ShieldCheck,
   Sparkles,
   FileSearch,
@@ -21,7 +23,12 @@ import {
   XCircle,
   Info,
 } from 'lucide-react';
-import type { PipelineStageStatus, ProjectBrief } from '@briefready/shared';
+import type {
+  AskBriefReadyResponse,
+  PipelineStageStatus,
+  ProjectBrief,
+  ScopeComparisonResult,
+} from '@briefready/shared';
 import { EXAMPLE_PRESETS, DEMO_EXAMPLE_BRIEF } from '../data/examplePresets.js';
 
 interface AnalysisWorkspaceProps {
@@ -38,7 +45,9 @@ type DashboardTab =
   | 'contradictions'
   | 'dependencies'
   | 'deliverables'
-  | 'questions';
+  | 'questions'
+  | 'ask'
+  | 'compare';
 
 const TABS: { id: DashboardTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -49,6 +58,8 @@ const TABS: { id: DashboardTab; label: string }[] = [
   { id: 'dependencies', label: 'Dependencies' },
   { id: 'deliverables', label: 'Deliverables' },
   { id: 'questions', label: 'Questions' },
+  { id: 'ask', label: 'Ask BriefReady' },
+  { id: 'compare', label: 'Scope Compare' },
 ];
 
 const PIPELINE_STAGES = [
@@ -88,6 +99,14 @@ export default function AnalysisWorkspace({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [editingSummary, setEditingSummary] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [askInput, setAskInput] = useState('');
+  const [askLoading, setAskLoading] = useState(false);
+  const [askResponse, setAskResponse] = useState<AskBriefReadyResponse | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
+  const [updatedRequestText, setUpdatedRequestText] = useState('');
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [compareResult, setCompareResult] = useState<ScopeComparisonResult | null>(null);
+  const [compareError, setCompareError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -268,6 +287,60 @@ export default function AnalysisWorkspace({
         q.id === id ? { ...q, question } : q
       ),
     });
+  };
+
+  const handleAskBriefReady = async (questionOverride?: string) => {
+    if (!brief) return;
+    const question = (questionOverride ?? askInput).trim();
+    if (question.length < 2) return;
+    if (questionOverride) setAskInput(questionOverride);
+
+    setAskLoading(true);
+    setAskError(null);
+    try {
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief, question }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || `Request failed (HTTP ${res.status})`);
+      }
+      setAskResponse((await res.json()) as AskBriefReadyResponse);
+    } catch (err: unknown) {
+      setAskError(err instanceof Error ? err.message : 'Unable to query Ask BriefReady');
+    } finally {
+      setAskLoading(false);
+    }
+  };
+
+  const handleCompareScopes = async () => {
+    if (!brief || updatedRequestText.trim().length < 10) {
+      setCompareError('Enter at least 10 characters for the updated client request.');
+      return;
+    }
+    setCompareLoading(true);
+    setCompareError(null);
+    try {
+      const res = await fetch('/api/compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          originalRequest: brief.originalRequest,
+          updatedRequest: updatedRequestText,
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || `Comparison failed (HTTP ${res.status})`);
+      }
+      setCompareResult((await res.json()) as ScopeComparisonResult);
+    } catch (err: unknown) {
+      setCompareError(err instanceof Error ? err.message : 'Scope comparison failed');
+    } finally {
+      setCompareLoading(false);
+    }
   };
 
   const formatBriefMarkdown = (b: ProjectBrief) => {
@@ -933,6 +1006,156 @@ export default function AnalysisWorkspace({
                         <p className="text-xs text-slate-400">{q.rationale}</p>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {activeTab === 'ask' && (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                        <MessageSquare className="h-4 w-4 text-indigo-400" />
+                        Ask BriefReady (Evidence-Grounded Assistant)
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          'What is the biggest unresolved decision?',
+                          'Which features were explicitly requested?',
+                          'What could cause scope creep?',
+                          'What should I ask the client first?',
+                        ].map((presetQ) => (
+                          <button
+                            key={presetQ}
+                            onClick={() => handleAskBriefReady(presetQ)}
+                            className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 hover:border-indigo-500/40 hover:text-white"
+                          >
+                            {presetQ}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          value={askInput}
+                          onChange={(e) => setAskInput(e.target.value)}
+                          placeholder="Ask a question about this analyzed brief..."
+                          className="flex-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none"
+                        />
+                        <button
+                          onClick={() => handleAskBriefReady()}
+                          disabled={askLoading}
+                          className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                        >
+                          {askLoading ? 'Asking...' : 'Ask'}
+                        </button>
+                      </div>
+                      {askError && <p className="text-xs text-amber-300">{askError}</p>}
+                    </div>
+
+                    {askResponse && (
+                      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                        <p className="text-sm text-slate-100 leading-relaxed">{askResponse.answer}</p>
+                        {askResponse.evidenceQuotes.length > 0 && (
+                          <div className="space-y-1">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                              Direct Evidence Quotes
+                            </span>
+                            {askResponse.evidenceQuotes.map((eq) => (
+                              <p key={eq} className="text-xs text-emerald-200 font-mono">
+                                • &ldquo;{eq}&rdquo;
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                        {askResponse.inferences.length > 0 && (
+                          <div className="space-y-1">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+                              Analytical Inferences
+                            </span>
+                            {askResponse.inferences.map((inf) => (
+                              <p key={inf} className="text-xs text-amber-200">
+                                • {inf}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {activeTab === 'compare' && (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                        <Scale className="h-4 w-4 text-indigo-400" />
+                        Scope Change Comparison
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        Paste an updated client request below to compare it against the original
+                        request on the left.
+                      </p>
+                      <textarea
+                        value={updatedRequestText}
+                        onChange={(e) => setUpdatedRequestText(e.target.value)}
+                        rows={5}
+                        placeholder="Paste the updated client message here..."
+                        className="w-full rounded-lg border border-slate-800 bg-slate-900 p-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none font-mono"
+                      />
+                      <button
+                        onClick={handleCompareScopes}
+                        disabled={compareLoading}
+                        className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                      >
+                        {compareLoading ? 'Comparing...' : 'Compare Scope Versions'}
+                      </button>
+                      {compareError && <p className="text-xs text-amber-300">{compareError}</p>}
+                    </div>
+
+                    {compareResult && (
+                      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                        <p className="text-xs text-indigo-300 font-medium">
+                          Scope Impact: {compareResult.potentialScopeImpact}
+                        </p>
+                        {compareResult.newRequirements.length > 0 && (
+                          <div>
+                            <span className="text-xs font-semibold text-emerald-400">
+                              New Requirements
+                            </span>
+                            <ul className="mt-1 list-disc list-inside text-xs text-slate-300 space-y-0.5">
+                              {compareResult.newRequirements.map((r) => (
+                                <li key={r}>{r}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {compareResult.removedRequirements.length > 0 && (
+                          <div>
+                            <span className="text-xs font-semibold text-rose-400">
+                              Removed Requirements
+                            </span>
+                            <ul className="mt-1 list-disc list-inside text-xs text-slate-300 space-y-0.5">
+                              {compareResult.removedRequirements.map((r) => (
+                                <li key={r}>{r}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {compareResult.modifiedRequirements.length > 0 && (
+                          <div>
+                            <span className="text-xs font-semibold text-amber-400">
+                              Modified Requirements
+                            </span>
+                            <ul className="mt-1 space-y-1 text-xs text-slate-300">
+                              {compareResult.modifiedRequirements.map((m, idx) => (
+                                <li key={idx}>
+                                  <strong>{m.before}</strong> &rarr; <strong>{m.after}</strong> (
+                                  {m.impactNote})
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

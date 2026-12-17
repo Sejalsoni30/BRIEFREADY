@@ -93,5 +93,5 @@ npm run dev:frontend
 - [x] **Phase 6: Ambiguity, missing information and contradiction detection** — Parallel execution of Stage 2 (Requirements), Stage 3 (Ambiguity Intelligence), and Stage 4 (Missing Decisions), followed by Stage 5 (Contradiction Detection with dual-quote verification).
 - [x] **Phase 7: Scope Risk Radar and dependency intelligence** — Stage 6 (`Dependency & Scope Intelligence`) distinguishing `explicit`, `potential`, and `optional_recommendation` dependencies, plus `buildScopeRiskRadar()` and `computeScopeClarity()` with transparent methodology.
 - [x] **Phase 8: Editable briefs, checklist, and client questions** — Stage 7 (`Client Question Generation`) prioritizing blockers without duplicating explicit answers, inline editing for overview/deliverables/questions, `localStorage` persistence, JSON export, and SSE stage streaming.
-- [ ] **Phase 9: Scope change comparison and Ask BriefReady**
+- [x] **Phase 9: Scope change comparison and Ask BriefReady** — Grounded `POST /api/ask` separating direct evidence quotes from analytical inferences, genuine two-version `POST /api/compare` diffing, and interactive frontend tabs.
 - [ ] **Phase 10: Testing, optimization and deployment preparation**

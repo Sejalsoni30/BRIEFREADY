@@ -111,6 +111,22 @@ class MockLlmClient implements LlmClient {
         ],
       });
     }
+    if (input.stageName === 'Ask BriefReady') {
+      return input.schema.parse({
+        answer: 'The biggest unresolved decision is the target launch date.',
+        evidenceQuotes: ['include Stripe checkout'],
+        inferences: ['No deadline was provided in the original text.'],
+      });
+    }
+    if (input.stageName === 'Scope Change Comparison') {
+      return input.schema.parse({
+        newRequirements: ['Add Apple Pay support'],
+        removedRequirements: [],
+        modifiedRequirements: [],
+        newAmbiguities: [],
+        potentialScopeImpact: 'Adds payment gateway configuration effort.',
+      });
+    }
     return input.schema.parse({
       title: 'Online Store Brief',
       summary: 'Store with Stripe checkout.',
@@ -135,4 +151,17 @@ test('ModularBriefPipeline orchestrates stages and produces a valid ProjectBrief
   assert.equal(brief.deliverables.length, 1);
   assert.ok(events.includes('1:completed'));
   assert.ok(events.includes('9:completed'));
+
+  const askRes = await pipeline.askBriefReady({
+    brief,
+    question: 'What is the biggest unresolved decision?',
+  });
+  assert.ok(askRes.answer.length > 0);
+  assert.equal(askRes.evidenceQuotes.length, 1);
+
+  const cmpRes = await pipeline.compareScopes({
+    originalRequest: brief.originalRequest,
+    updatedRequest: `${brief.originalRequest} Also add Apple Pay support.`,
+  });
+  assert.deepEqual(cmpRes.newRequirements, ['Add Apple Pay support']);
 });

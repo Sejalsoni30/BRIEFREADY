@@ -7,7 +7,6 @@ import type {
   ScopeComparisonResult,
 } from '@briefready/shared';
 import type { LlmClient } from '../llm/geminiClient.js';
-import { AppError } from '../middleware/errorHandler.js';
 import type { BriefPipelineService, StageProgressCallback } from './types.js';
 import { runStage1Understanding } from './stages/stage1Understanding.js';
 import { runStage2Requirements } from './stages/stage2Requirements.js';
@@ -18,6 +17,8 @@ import { runStage6Dependencies } from './stages/stage6Dependencies.js';
 import { runStage7Questions } from './stages/stage7Questions.js';
 import { runStage8Deliverables } from './stages/stage8Deliverables.js';
 import { runStage9OverviewSynthesis } from './stages/stage9Synthesis.js';
+import { runAskBriefReady } from './stages/askBriefReady.js';
+import { runScopeComparison } from './stages/scopeComparison.js';
 import { validateBriefEvidence } from './validation/evidenceValidator.js';
 import { buildScopeRiskRadar, computeScopeClarity } from './intelligence/scopeRiskRadar.js';
 
@@ -162,11 +163,11 @@ export class ModularBriefPipeline implements BriefPipelineService {
     };
   }
 
-  async askBriefReady(_input: AskBriefReadyRequest): Promise<AskBriefReadyResponse> {
-    throw new AppError(501, 'Ask BriefReady will be enabled in Phase 9.', 'NOT_IMPLEMENTED');
+  async askBriefReady(input: AskBriefReadyRequest): Promise<AskBriefReadyResponse> {
+    return runAskBriefReady(this.llm, input);
   }
 
-  async compareScopes(_input: ScopeComparisonRequest): Promise<ScopeComparisonResult> {
-    throw new AppError(501, 'Scope comparison will be enabled in Phase 9.', 'NOT_IMPLEMENTED');
+  async compareScopes(input: ScopeComparisonRequest): Promise<ScopeComparisonResult> {
+    return runScopeComparison(this.llm, input);
   }
 }
