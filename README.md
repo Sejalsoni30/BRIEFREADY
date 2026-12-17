@@ -92,6 +92,6 @@ npm run dev:frontend
 - [x] **Phase 5: Evidence traceability and validation** — Deterministic `validateBriefEvidence()` gate verifying quotes against `originalRequest`, auto-downgrading unsupported claims/deliverables, flagging duplicates, and generating `ValidationReport`.
 - [x] **Phase 6: Ambiguity, missing information and contradiction detection** — Parallel execution of Stage 2 (Requirements), Stage 3 (Ambiguity Intelligence), and Stage 4 (Missing Decisions), followed by Stage 5 (Contradiction Detection with dual-quote verification).
 - [x] **Phase 7: Scope Risk Radar and dependency intelligence** — Stage 6 (`Dependency & Scope Intelligence`) distinguishing `explicit`, `potential`, and `optional_recommendation` dependencies, plus `buildScopeRiskRadar()` and `computeScopeClarity()` with transparent methodology.
-- [ ] **Phase 8: Editable briefs, checklist, and client questions**
+- [x] **Phase 8: Editable briefs, checklist, and client questions** — Stage 7 (`Client Question Generation`) prioritizing blockers without duplicating explicit answers, inline editing for overview/deliverables/questions, `localStorage` persistence, JSON export, and SSE stage streaming.
 - [ ] **Phase 9: Scope change comparison and Ask BriefReady**
 - [ ] **Phase 10: Testing, optimization and deployment preparation**

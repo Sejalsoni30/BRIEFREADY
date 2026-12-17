@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
   CheckCircle2,
   Copy,
+  Download,
   AlertTriangle,
   HelpCircle,
   Layers,
+  Pencil,
   Play,
   Quote,
   Radar,
@@ -19,7 +21,7 @@ import {
   XCircle,
   Info,
 } from 'lucide-react';
-import type { ProjectBrief } from '@briefready/shared';
+import type { PipelineStageStatus, ProjectBrief } from '@briefready/shared';
 import { EXAMPLE_PRESETS, DEMO_EXAMPLE_BRIEF } from '../data/examplePresets.js';
 
 interface AnalysisWorkspaceProps {
@@ -69,13 +71,35 @@ export default function AnalysisWorkspace({
   const [requestText, setRequestText] = useState<string>(
     initialBrief?.originalRequest ?? EXAMPLE_PRESETS[0].text
   );
-  const [brief, setBrief] = useState<ProjectBrief | null>(initialBrief);
+  const [brief, setBrief] = useState<ProjectBrief | null>(() => {
+    if (initialBrief) return initialBrief;
+    try {
+      const saved = localStorage.getItem('briefready_saved_brief');
+      return saved ? (JSON.parse(saved) as ProjectBrief) : null;
+    } catch {
+      return null;
+    }
+  });
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [currentStageIndex, setCurrentStageIndex] = useState<number>(-1);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [highlightedQuote, setHighlightedQuote] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [editingSummary, setEditingSummary] = useState(false);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      if (brief) {
+        localStorage.setItem('briefready_saved_brief', JSON.stringify(brief));
+      } else {
+        localStorage.removeItem('briefready_saved_brief');
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [brief]);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -112,7 +136,7 @@ export default function AnalysisWorkspace({
     setCurrentStageIndex(0);
 
     try {
-      const response = await fetch('/api/analyze', {
+      const response = await fetch('/api/analyze?stream=true', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ requestText }),
@@ -120,7 +144,7 @@ export default function AnalysisWorkspace({
 
       if (response.status === 404) {
         setErrorMessage(
-          'Live LLM analysis endpoint (/api/analyze) will be connected in Phases 3–4. Use "Load Example Analysis" to explore the interactive brief dashboard.'
+          'Analysis endpoint (/api/analyze) is not available.'
         );
         return;
       }
@@ -130,9 +154,39 @@ export default function AnalysisWorkspace({
         throw new Error(errBody.error || `Analysis failed (HTTP ${response.status})`);
       }
 
-      const data = (await response.json()) as ProjectBrief;
-      setBrief(data);
-      setActiveTab('overview');
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('text/event-stream') && response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split('\n\n');
+          buffer = events.pop() ?? '';
+
+          for (const rawEvent of events) {
+            const eventLine = rawEvent.match(/^event:\s*(.+)$/m)?.[1];
+            const dataLine = rawEvent.match(/^data:\s*(.+)$/m)?.[1];
+            if (!eventLine || !dataLine) continue;
+
+            if (eventLine === 'stage') {
+              const stageStatus = JSON.parse(dataLine) as PipelineStageStatus;
+              setCurrentStageIndex(Math.max(0, stageStatus.stageNumber - 1));
+            } else if (eventLine === 'complete') {
+              const data = JSON.parse(dataLine) as ProjectBrief;
+              setBrief(data);
+              setActiveTab('overview');
+            }
+          }
+        }
+      } else {
+        const data = (await response.json()) as ProjectBrief;
+        setBrief(data);
+        setActiveTab('overview');
+      }
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Unable to reach analysis service.'
@@ -184,6 +238,34 @@ export default function AnalysisWorkspace({
       ...brief,
       ambiguities: brief.ambiguities.map((a) =>
         a.id === id ? { ...a, resolved: !a.resolved } : a
+      ),
+    });
+  };
+
+  const handleExportJson = () => {
+    if (!brief) return;
+    const blob = new Blob([JSON.stringify(brief, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `briefready-${brief.id.slice(0, 8)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const updateSummary = (summary: string) => {
+    if (!brief) return;
+    setBrief({ ...brief, overview: { ...brief.overview, summary } });
+  };
+
+  const updateQuestionText = (id: string, question: string) => {
+    if (!brief) return;
+    setBrief({
+      ...brief,
+      clientQuestions: brief.clientQuestions.map((q) =>
+        q.id === id ? { ...q, question } : q
       ),
     });
   };
@@ -264,22 +346,31 @@ export default function AnalysisWorkspace({
             </span>
 
             {brief && (
-              <button
-                onClick={() => handleCopy(formatBriefMarkdown(brief), 'full-brief')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 transition-colors"
-              >
-                {copiedKey === 'full-brief' ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    Copied Brief
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy Full Brief
-                  </>
-                )}
-              </button>
+              <>
+                <button
+                  onClick={handleExportJson}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export JSON
+                </button>
+                <button
+                  onClick={() => handleCopy(formatBriefMarkdown(brief), 'full-brief')}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 transition-colors"
+                >
+                  {copiedKey === 'full-brief' ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      Copied Brief
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy Full Brief
+                    </>
+                  )}
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -494,9 +585,27 @@ export default function AnalysisWorkspace({
                           {brief.understanding.projectCategory} · {brief.understanding.businessDomain}
                         </span>
                       </div>
-                      <p className="text-sm text-slate-300 leading-relaxed">
-                        {brief.overview.summary}
-                      </p>
+                      <div className="flex items-start justify-between gap-2">
+                        {editingSummary ? (
+                          <textarea
+                            value={brief.overview.summary}
+                            onChange={(e) => updateSummary(e.target.value)}
+                            rows={3}
+                            className="w-full rounded-lg border border-indigo-500/50 bg-slate-900 p-2.5 text-sm text-slate-200 focus:outline-none"
+                          />
+                        ) : (
+                          <p className="text-sm text-slate-300 leading-relaxed">
+                            {brief.overview.summary}
+                          </p>
+                        )}
+                        <button
+                          onClick={() => setEditingSummary((v) => !v)}
+                          className="shrink-0 rounded-md border border-slate-800 bg-slate-900 p-1.5 text-slate-400 hover:text-white"
+                          title={editingSummary ? 'Save summary' : 'Edit summary'}
+                        >
+                          {editingSummary ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
                       <div>
                         <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                           Objectives
@@ -794,14 +903,33 @@ export default function AnalysisWorkspace({
                             <HelpCircle className="h-3.5 w-3.5" />
                             {q.priority.replace('_', ' ')} · {q.relatedTopic}
                           </span>
-                          <button
-                            onClick={() => handleCopy(q.question, q.id)}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:text-white"
-                          >
-                            {copiedKey === q.id ? 'Copied' : 'Copy'}
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() =>
+                                setEditingQuestionId(editingQuestionId === q.id ? null : q.id)
+                              }
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                            >
+                              {editingQuestionId === q.id ? 'Done' : 'Edit'}
+                            </button>
+                            <button
+                              onClick={() => handleCopy(q.question, q.id)}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                            >
+                              {copiedKey === q.id ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
                         </div>
-                        <p className="text-sm text-slate-100">{q.question}</p>
+                        {editingQuestionId === q.id ? (
+                          <textarea
+                            value={q.question}
+                            onChange={(e) => updateQuestionText(q.id, e.target.value)}
+                            rows={2}
+                            className="w-full rounded-lg border border-indigo-500/50 bg-slate-900 p-2 text-sm text-slate-100 focus:outline-none"
+                          />
+                        ) : (
+                          <p className="text-sm text-slate-100">{q.question}</p>
+                        )}
                         <p className="text-xs text-slate-400">{q.rationale}</p>
                       </div>
                     ))}

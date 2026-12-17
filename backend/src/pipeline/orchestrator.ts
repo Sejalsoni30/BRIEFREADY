@@ -15,6 +15,7 @@ import { runStage3Ambiguities } from './stages/stage3Ambiguities.js';
 import { runStage4MissingInfo } from './stages/stage4MissingInfo.js';
 import { runStage5Contradictions } from './stages/stage5Contradictions.js';
 import { runStage6Dependencies } from './stages/stage6Dependencies.js';
+import { runStage7Questions } from './stages/stage7Questions.js';
 import { runStage8Deliverables } from './stages/stage8Deliverables.js';
 import { runStage9OverviewSynthesis } from './stages/stage9Synthesis.js';
 import { validateBriefEvidence } from './validation/evidenceValidator.js';
@@ -79,16 +80,32 @@ export class ModularBriefPipeline implements BriefPipelineService {
       }),
     ]);
 
-    // Stage 8: Deliverables & Acceptance Criteria
+    // Parallel Stage 7 & 8: Client Questions + Deliverables
+    emit(7, 'Client Question Generation', 'running');
     emit(8, 'Deliverables & Acceptance Criteria', 'running');
-    const t8 = Date.now();
-    const deliverablesOutput = await runStage8Deliverables(
-      this.llm,
-      requestText,
-      reqOutput.requirements,
-      dependencyOutput.unresolvedScopeDecisions
-    );
-    emit(8, 'Deliverables & Acceptance Criteria', 'completed', Date.now() - t8);
+    const tParallel3 = Date.now();
+
+    const [questionsOutput, deliverablesOutput] = await Promise.all([
+      runStage7Questions(
+        this.llm,
+        requestText,
+        ambiguityOutput.ambiguities,
+        missingOutput.missingDecisions,
+        contradictionOutput.contradictions
+      ).then((res) => {
+        emit(7, 'Client Question Generation', 'completed', Date.now() - tParallel3);
+        return res;
+      }),
+      runStage8Deliverables(
+        this.llm,
+        requestText,
+        reqOutput.requirements,
+        dependencyOutput.unresolvedScopeDecisions
+      ).then((res) => {
+        emit(8, 'Deliverables & Acceptance Criteria', 'completed', Date.now() - tParallel3);
+        return res;
+      }),
+    ]);
 
     // Evidence Validation Gate
     const validated = validateBriefEvidence({
@@ -122,7 +139,7 @@ export class ModularBriefPipeline implements BriefPipelineService {
       ambiguities: ambiguityOutput.ambiguities,
       missingDecisions: missingOutput.missingDecisions,
       contradictions: validated.contradictions,
-      questions: [],
+      questions: questionsOutput.questions,
     });
 
     return {
@@ -138,7 +155,7 @@ export class ModularBriefPipeline implements BriefPipelineService {
       dependencies: dependencyOutput.dependencies,
       unresolvedScopeDecisions: dependencyOutput.unresolvedScopeDecisions,
       deliverables: validated.deliverables,
-      clientQuestions: [],
+      clientQuestions: questionsOutput.questions,
       scopeRisks,
       clarityOverview,
       validationReport: validated.validationReport,

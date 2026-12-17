@@ -82,6 +82,19 @@ class MockLlmClient implements LlmClient {
         unresolvedScopeDecisions: ['Target launch date'],
       });
     }
+    if (input.stageName.includes('Stage 7')) {
+      return input.schema.parse({
+        questions: [
+          {
+            id: 'Q-1',
+            question: 'What is your target launch date?',
+            priority: 'timeline_budget',
+            rationale: 'No deadline specified.',
+            relatedTopic: 'Timeline',
+          },
+        ],
+      });
+    }
     if (input.stageName.includes('Stage 8')) {
       return input.schema.parse({
         deliverables: [
