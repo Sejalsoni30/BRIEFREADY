@@ -35,6 +35,39 @@ class MockLlmClient implements LlmClient {
         ],
       });
     }
+    if (input.stageName.includes('Stage 3')) {
+      return input.schema.parse({
+        ambiguities: [
+          {
+            id: 'AMB-1',
+            originalPhrase: 'modern',
+            context: 'modern website',
+            whyAmbiguous: 'No design style specified.',
+            possibleInterpretations: ['Minimalist UI', 'Editorial layout'],
+            informationNeeded: 'Reference websites',
+            priority: 'medium',
+          },
+        ],
+      });
+    }
+    if (input.stageName.includes('Stage 4')) {
+      return input.schema.parse({
+        missingDecisions: [
+          {
+            id: 'MIS-1',
+            dimension: 'budget',
+            missingDecision: 'Target budget',
+            whyItMatters: 'Guides architecture.',
+            impactIfUnresolved: 'Cost mismatch.',
+            recommendedQuestion: 'What is your target budget?',
+            priority: 'high',
+          },
+        ],
+      });
+    }
+    if (input.stageName.includes('Stage 5')) {
+      return input.schema.parse({ contradictions: [] });
+    }
     if (input.stageName.includes('Stage 8')) {
       return input.schema.parse({
         deliverables: [
