@@ -11,6 +11,8 @@ import {
   Sparkles,
   Quote,
   XCircle,
+  Github,
+  ExternalLink,
 } from 'lucide-react';
 import DocumentIntelligenceBg from './DocumentIntelligenceBg.js';
 import BriefReadyLogo from './BriefReadyLogo.js';
@@ -505,14 +507,103 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-[#E2E8F0] bg-white px-6 py-8">
-        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#64748B]">
-          <div className="flex items-center gap-2.5 text-[#172554] font-semibold">
-            <BriefReadyLogo size="sm" />
-            BriefReady — Project Requirement Intelligence Platform
+      {/* Professional SaaS Footer */}
+      <footer className="border-t border-[#E2E8F0] bg-white px-6 pt-12 pb-8">
+        <div className="mx-auto max-w-6xl">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-10 border-b border-[#E2E8F0]">
+            {/* Brand & Mission */}
+            <div className="md:col-span-5 space-y-3">
+              <div className="flex items-center gap-2.5 text-[#172554] font-semibold text-base">
+                <BriefReadyLogo size="sm" />
+                <span>BriefReady</span>
+              </div>
+              <p className="text-sm text-[#64748B] leading-relaxed max-w-sm">
+                Evidence-backed project requirement intelligence. Turn vague client requests into
+                clear, structured briefs before a single line of code is written.
+              </p>
+            </div>
+
+            {/* Product Links */}
+            <div className="md:col-span-3 space-y-3">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#172554]">
+                Platform
+              </h4>
+              <ul className="space-y-2 text-sm text-[#64748B]">
+                <li>
+                  <a href="#how-it-works" className="hover:text-[#3978E8] transition-colors">
+                    How It Works
+                  </a>
+                </li>
+                <li>
+                  <a href="#features" className="hover:text-[#3978E8] transition-colors">
+                    Capabilities
+                  </a>
+                </li>
+                <li>
+                  <a href="#example" className="hover:text-[#3978E8] transition-colors">
+                    Live Preview
+                  </a>
+                </li>
+                <li>
+                  <button
+                    onClick={onStartAnalyzing}
+                    className="hover:text-[#3978E8] transition-colors"
+                  >
+                    Analyze a Request
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* GitHub & Author */}
+            <div className="md:col-span-4 space-y-3">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#172554]">
+                Open Source &amp; Author
+              </h4>
+              <div className="space-y-2.5">
+                <a
+                  href="https://github.com/Sejalsoni30/BRIEFREADY"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-medium text-[#172554] hover:border-[#3978E8]/40 hover:bg-white transition-all"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Github className="h-4 w-4 text-[#3978E8]" />
+                    GitHub Repository
+                  </span>
+                  <ExternalLink className="h-3.5 w-3.5 text-[#64748B]" />
+                </a>
+                <a
+                  href="https://github.com/Sejalsoni30"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-medium text-[#172554] hover:border-[#69B9AD]/50 hover:bg-white transition-all"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Github className="h-4 w-4 text-[#69B9AD]" />
+                    Sejal Soni (@Sejalsoni30)
+                  </span>
+                  <ExternalLink className="h-3.5 w-3.5 text-[#64748B]" />
+                </a>
+              </div>
+            </div>
           </div>
-          <p>Evidence-backed scope clarity before a single line of code is written.</p>
+
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#64748B]">
+            <p>
+              Built by{' '}
+              <a
+                href="https://github.com/Sejalsoni30"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#172554] hover:text-[#3978E8]"
+              >
+                Sejal Soni
+              </a>{' '}
+              · BriefReady Project Intelligence Platform
+            </p>
+            <p>Never convert an assumption into a confirmed requirement.</p>
+          </div>
         </div>
       </footer>
     </div>
