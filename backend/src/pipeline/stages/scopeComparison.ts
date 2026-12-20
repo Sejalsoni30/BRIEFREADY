@@ -16,6 +16,7 @@ export async function runScopeComparison(
 Compare the ORIGINAL client request against the UPDATED client request.
 Rules:
 - Only report genuine differences between the two provided texts.
+- Never invent or guess missing numbers, budgets, currencies, or dates if text appears malformed or omitted; flag them as ambiguous instead.
 - Identify newRequirements, removedRequirements, modifiedRequirements ({ before, after, impactNote }), newAmbiguities, and potentialScopeImpact.
 Return JSON matching the schema.`,
     prompt: `ORIGINAL REQUEST:

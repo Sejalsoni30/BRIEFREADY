@@ -20,8 +20,8 @@ Rules:
 - Explain whyAmbiguous.
 - List possibleInterpretations clearly as possibilities — NEVER invent a definitive interpretation.
 - Specify informationNeeded and priority ("critical" | "high" | "medium" | "low").
-- Use IDs AMB-1, AMB-2, etc.
-Return JSON: { "ambiguities": [...] }.`,
+- Every item MUST include: id, originalPhrase, context, whyAmbiguous, possibleInterpretations, informationNeeded, priority.
+Return JSON: { "ambiguities": [{ "id": "AMB-1", "originalPhrase": "...", "context": "...", "whyAmbiguous": "...", "possibleInterpretations": ["...", "..."], "informationNeeded": "...", "priority": "high" }] }.`,
     prompt: `Understanding: ${JSON.stringify(understanding)}
 
 Original Client Request:

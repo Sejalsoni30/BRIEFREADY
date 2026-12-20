@@ -20,8 +20,8 @@ CRITICAL EVIDENCE RULES:
 2. Only classify evidenceStatus as "confirmed" if the requirement is explicitly stated in the quote. If it is implied, mark it "inferred".
 3. Allowed categories: "functional", "non_functional", "business", "design", "technical", "constraint".
 4. Allowed evidenceStatus: "confirmed", "inferred", "unsupported", "needs_review".
-5. Use IDs like REQ-1, REQ-2, etc.
-Return JSON: { "requirements": [...] }.`,
+5. Every item MUST include: id, description, supportingQuote, category, evidenceStatus.
+Return JSON: { "requirements": [{ "id": "REQ-1", "description": "...", "supportingQuote": "exact quote from request", "category": "functional", "evidenceStatus": "confirmed" }] }.`,
     prompt: `Project Understanding: ${JSON.stringify(understanding)}
 
 Original Client Request:

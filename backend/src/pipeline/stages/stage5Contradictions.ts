@@ -21,7 +21,8 @@ CRITICAL RULES:
 - "conflictingStatements" must be a 2-element tuple summarizing the two conflicting claims.
 - Set severity to "direct_conflict" or "potential_conflict".
 - If no contradictions exist, return { "contradictions": [] }.
-- Use IDs CON-1, CON-2, etc.`,
+- Every item MUST include: id, conflictingStatements (2-element array), sourceQuotes (at least 2 exact verbatim quotes), whyConflict, clarificationNeeded, severity.
+Return JSON: { "contradictions": [{ "id": "CON-1", "conflictingStatements": ["...", "..."], "sourceQuotes": ["exact quote 1", "exact quote 2"], "whyConflict": "...", "clarificationNeeded": "...", "severity": "direct_conflict" }] }.`,
     prompt: `Extracted Requirements: ${JSON.stringify(requirements)}
 
 Original Client Request:

@@ -128,6 +128,7 @@ export default function AnalysisWorkspace({
   const [newDeliverableDesc, setNewDeliverableDesc] = useState('');
   const [newQuestionText, setNewQuestionText] = useState('');
   const [newQuestionTopic, setNewQuestionTopic] = useState('');
+  const [newCriterionDrafts, setNewCriterionDrafts] = useState<Record<string, string>>({});
   const [askInput, setAskInput] = useState('');
   const [askLoading, setAskLoading] = useState(false);
   const [askResponse, setAskResponse] = useState<AskBriefReadyResponse | null>(null);
@@ -180,6 +181,11 @@ export default function AnalysisWorkspace({
     }
 
     setErrorMessage(null);
+    setHighlightedQuote(null);
+    setAskResponse(null);
+    setAskError(null);
+    setCompareResult(null);
+    setCompareError(null);
     setIsAnalyzing(true);
     setHasPipelineRun(true);
     setStageStatuses(createInitialStageStatuses());
@@ -254,6 +260,12 @@ export default function AnalysisWorkspace({
     setBrief(structuredClone(DEMO_EXAMPLE_BRIEF));
     setErrorMessage(null);
     setHighlightedQuote(null);
+    setAskResponse(null);
+    setAskError(null);
+    setCompareResult(null);
+    setCompareError(null);
+    setUpdatedRequestText('');
+    setHasPipelineRun(false);
     setActiveTab('overview');
   };
 
@@ -262,6 +274,13 @@ export default function AnalysisWorkspace({
     setBrief(null);
     setErrorMessage(null);
     setHighlightedQuote(null);
+    setAskResponse(null);
+    setAskError(null);
+    setCompareResult(null);
+    setCompareError(null);
+    setUpdatedRequestText('');
+    setHasPipelineRun(false);
+    setStageStatuses(createInitialStageStatuses());
   };
 
   const toggleDeliverableApproval = (id: string, state: 'approved' | 'rejected') => {
@@ -397,6 +416,47 @@ export default function AnalysisWorkspace({
       ...brief,
       clientQuestions: brief.clientQuestions.map((q) =>
         q.id === id ? { ...q, answered: !q.answered } : q
+      ),
+    });
+  };
+
+  const addAcceptanceCriterion = (deliverableId: string) => {
+    if (!brief) return;
+    const text = (newCriterionDrafts[deliverableId] ?? '').trim();
+    if (!text) return;
+    setBrief({
+      ...brief,
+      deliverables: brief.deliverables.map((d) =>
+        d.id === deliverableId
+          ? {
+              ...d,
+              acceptanceCriteria: [
+                ...d.acceptanceCriteria,
+                {
+                  id: `AC-${d.acceptanceCriteria.length + 1}`,
+                  criterion: text,
+                  isProposed: true,
+                  approved: false,
+                },
+              ],
+            }
+          : d
+      ),
+    });
+    setNewCriterionDrafts((prev) => ({ ...prev, [deliverableId]: '' }));
+  };
+
+  const removeAcceptanceCriterion = (deliverableId: string, criterionId: string) => {
+    if (!brief) return;
+    setBrief({
+      ...brief,
+      deliverables: brief.deliverables.map((d) =>
+        d.id === deliverableId
+          ? {
+              ...d,
+              acceptanceCriteria: d.acceptanceCriteria.filter((ac) => ac.id !== criterionId),
+            }
+          : d
       ),
     });
   };
@@ -680,7 +740,7 @@ export default function AnalysisWorkspace({
 
         {/* Right Panel: Processing Status & Analysis Dashboard */}
         <section className="lg:col-span-7 p-5 sm:p-6 flex flex-col gap-5 bg-[#F8FAFC] overflow-y-auto">
-          {(isAnalyzing || (hasPipelineRun && errorMessage)) && (
+          {(isAnalyzing || hasPipelineRun) && (
             <div className="rounded-2xl border border-[#3978E8]/30 bg-white p-5 space-y-3 shadow-sm">
               <div className="flex items-center justify-between text-sm font-semibold text-[#172554]">
                 <span>9-Stage Intelligence Pipeline Execution</span>
@@ -760,22 +820,22 @@ export default function AnalysisWorkspace({
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 <StatCard
                   label="Confirmed Reqs"
-                  value={brief.clarityOverview.totalConfirmedRequirements}
+                  value={brief.requirements.filter((r) => r.evidenceStatus === 'confirmed').length}
                   accent="text-[#16A34A]"
                 />
                 <StatCard
                   label="Ambiguities"
-                  value={brief.clarityOverview.ambiguitiesDetected}
+                  value={brief.ambiguities.filter((a) => !a.resolved).length}
                   accent="text-[#D99A32]"
                 />
                 <StatCard
                   label="Missing Info"
-                  value={brief.clarityOverview.missingDecisionsCount}
+                  value={brief.missingDecisions.length}
                   accent="text-[#3978E8]"
                 />
                 <StatCard
                   label="Contradictions"
-                  value={brief.clarityOverview.contradictionsFound}
+                  value={brief.contradictions.length}
                   accent="text-[#DC5555]"
                 />
                 <div
@@ -882,6 +942,55 @@ export default function AnalysisWorkspace({
                         <p className="text-[11px] text-[#64748B] pt-2 border-t border-[#E2E8F0]">
                           Clarity Index Methodology: {brief.clarityOverview.scoreMethodology}
                         </p>
+                      </div>
+
+                      {/* Evidence Validation Gate Report */}
+                      <div
+                        className={`rounded-2xl border p-4 space-y-2 shadow-sm ${
+                          brief.validationReport.needsReview
+                            ? 'border-[#D99A32]/35 bg-[#D99A32]/5'
+                            : 'border-[#16A34A]/30 bg-[#16A34A]/5'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#172554]">
+                            {brief.validationReport.needsReview ? (
+                              <AlertTriangle className="h-4 w-4 text-[#D99A32]" />
+                            ) : (
+                              <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
+                            )}
+                            Evidence Validation Gate
+                          </span>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                              brief.validationReport.needsReview
+                                ? 'border-[#D99A32]/40 bg-white text-[#D99A32]'
+                                : 'border-[#16A34A]/35 bg-white text-[#16A34A]'
+                            }`}
+                          >
+                            {brief.validationReport.needsReview
+                              ? 'Needs Human Review'
+                              : 'All Quotes Verified'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#64748B]">
+                          {brief.requirements.filter((r) => r.quoteVerified).length} of{' '}
+                          {brief.requirements.length} extracted requirement(s) verified verbatim
+                          against the original client request.
+                          {brief.contradictions.length > 0
+                            ? ` ${brief.contradictions.length} contradiction(s) require client clarification.`
+                            : ''}
+                        </p>
+                        {brief.validationReport.issues.length > 0 && (
+                          <ul className="list-disc list-inside space-y-1 text-xs text-[#64748B] pt-1">
+                            {brief.validationReport.issues.map((iss, idx) => (
+                              <li key={`${iss.itemId ?? 'issue'}-${idx}`}>
+                                <strong className="text-[#172554]">{iss.stage}:</strong>{' '}
+                                {iss.message}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
 
                       {/* Scope Risk Radar */}
@@ -1258,22 +1367,51 @@ export default function AnalysisWorkspace({
                             <p className="text-xs text-[#64748B]">{del.description}</p>
                           )}
 
-                          {del.acceptanceCriteria.length > 0 && (
-                            <div className="pt-1 space-y-1">
-                              <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                <ListChecks className="h-3.5 w-3.5" />
-                                Acceptance Criteria
-                              </div>
-                              {del.acceptanceCriteria.map((ac) => (
-                                <p key={ac.id} className="text-xs text-[#172554] pl-4">
+                          <div className="pt-1 space-y-1.5">
+                            <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                              <ListChecks className="h-3.5 w-3.5" />
+                              Acceptance Criteria
+                            </div>
+                            {del.acceptanceCriteria.map((ac) => (
+                              <div
+                                key={ac.id}
+                                className="flex items-center justify-between gap-2 pl-4 text-xs text-[#172554]"
+                              >
+                                <span>
                                   • {ac.criterion}{' '}
                                   {ac.isProposed && (
                                     <span className="text-[#D99A32] font-medium">(Proposed)</span>
                                   )}
-                                </p>
-                              ))}
+                                </span>
+                                <button
+                                  onClick={() => removeAcceptanceCriterion(del.id, ac.id)}
+                                  className="text-[#94A3B8] hover:text-[#DC5555] shrink-0"
+                                  title="Remove criterion"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
+                            <div className="flex gap-2 pl-4 pt-1">
+                              <input
+                                value={newCriterionDrafts[del.id] ?? ''}
+                                onChange={(e) =>
+                                  setNewCriterionDrafts((prev) => ({
+                                    ...prev,
+                                    [del.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Add acceptance criterion..."
+                                className="flex-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs text-[#172554] placeholder:text-[#94A3B8] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                              />
+                              <button
+                                onClick={() => addAcceptanceCriterion(del.id)}
+                                className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#3978E8] hover:bg-white"
+                              >
+                                + Add
+                              </button>
                             </div>
-                          )}
+                          </div>
                         </div>
                       ))}
                     </div>

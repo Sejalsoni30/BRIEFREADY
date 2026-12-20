@@ -109,23 +109,9 @@ export class ModularBriefPipeline implements BriefPipelineService {
       ),
     ]);
 
-    // Deterministic Evidence Validation Gate + Stage 9 Synthesis
+    // Deterministic Evidence Validation Gate FIRST, then Stage 9 Synthesis
+    emit(9, 'Evidence Gate & Brief Synthesis', 'running');
     const t9 = Date.now();
-    const overview = await runTrackedStage(
-      9,
-      'Evidence Gate & Brief Synthesis',
-      async () =>
-        runStage9OverviewSynthesis(
-          this.llm,
-          understanding,
-          reqOutput.requirements,
-          ambiguityOutput.ambiguities,
-          missingOutput.missingDecisions,
-          contradictionOutput.contradictions
-        ),
-      true
-    );
-
     const validated = validateBriefEvidence({
       originalRequest: requestText,
       requirements: reqOutput.requirements,
@@ -133,13 +119,42 @@ export class ModularBriefPipeline implements BriefPipelineService {
       deliverables: deliverablesOutput.deliverables,
     });
 
+    let overview;
+    try {
+      overview = await runStage9OverviewSynthesis(
+        this.llm,
+        understanding,
+        validated.requirements,
+        ambiguityOutput.ambiguities,
+        missingOutput.missingDecisions,
+        validated.contradictions
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Evidence Gate & Brief Synthesis failed';
+      emit(9, 'Evidence Gate & Brief Synthesis', 'failed', Date.now() - t9, message);
+      throw err;
+    }
+
+    const reviewReasons: string[] = [];
+    if (validated.validationReport.issues.length > 0) {
+      reviewReasons.push(
+        `${validated.validationReport.issues.length} validation note(s)`
+      );
+    }
+    if (validated.contradictions.length > 0) {
+      reviewReasons.push(
+        `${validated.contradictions.length} contradiction(s)`
+      );
+    }
+
     emit(
       9,
       'Evidence Gate & Brief Synthesis',
       validated.validationReport.needsReview ? 'needs_review' : 'completed',
       Date.now() - t9,
       validated.validationReport.needsReview
-        ? `${validated.validationReport.issues.length} validation note(s) flagged for review`
+        ? `${reviewReasons.join(' and ') || 'Uncertainty'} flagged for human review`
         : undefined
     );
 
