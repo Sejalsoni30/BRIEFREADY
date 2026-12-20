@@ -8,7 +8,7 @@ export default function BriefReadyLogo({ size = 'md' }: BriefReadyLogoProps) {
 
   return (
     <div
-      className={`flex ${boxSize} items-center justify-center bg-gradient-to-br from-[#3978E8] to-[#2563EB] shadow-sm shadow-[#3978E8]/25`}
+      className={`relative flex ${boxSize} items-center justify-center bg-gradient-to-br from-[#172554] via-[#2563EB] to-[#3978E8] shadow-[0_4px_14px_rgba(57,120,232,0.32)] ring-1 ring-inset ring-white/20`}
     >
       <svg
         className={svgSize}
@@ -17,27 +17,16 @@ export default function BriefReadyLogo({ size = 'md' }: BriefReadyLogoProps) {
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
       >
-        {/* Document outline with folded corner */}
+        {/* Top structured brief bar */}
+        <rect x="4" y="6" width="10.5" height="2.6" rx="1.3" fill="white" />
+        {/* Middle brief bar */}
+        <rect x="4" y="10.7" width="16" height="2.6" rx="1.3" fill="white" fillOpacity="0.92" />
+        {/* Bottom brief bar */}
+        <rect x="4" y="15.4" width="12.5" height="2.6" rx="1.3" fill="white" fillOpacity="0.72" />
+        {/* Mint verification spark / diamond node */}
         <path
-          d="M6.5 3.5h7.2L18 7.8v12.7a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 20.5V5A1.5 1.5 0 0 1 6.5 3.5Z"
-          stroke="white"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M13.5 3.5V8H18"
-          stroke="white"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {/* Mint clarity checkmark */}
-        <path
-          d="M8.5 14.5l2.2 2.2 4.5-4.5"
-          stroke="#69B9AD"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M18.2 3.4l.85 2.05 2.05.85-2.05.85-.85 2.05-.85-2.05-2.05-.85 2.05-.85.85-2.05z"
+          fill="#69B9AD"
         />
       </svg>
     </div>
