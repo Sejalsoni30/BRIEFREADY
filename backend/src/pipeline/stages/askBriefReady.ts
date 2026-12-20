@@ -16,6 +16,7 @@ export async function runAskBriefReady(
 Answer the user's question about the analyzed project brief.
 CRITICAL RULES:
 - Base your answer strictly on the provided brief and original request.
+- If the requested information is not present in the brief or original request, explicitly state: "This information is not available in the brief." Do NOT guess or invent details.
 - Explicitly separate direct evidence ("evidenceQuotes": exact quotes from originalRequest) from analytical reasoning ("inferences": clearly marked interpretations or risk assessments).
 - Never invent unrequested client commitments.
 Return JSON: { "answer": "...", "evidenceQuotes": [...], "inferences": [...] }.`,
