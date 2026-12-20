@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
   Copy,
@@ -12,11 +13,13 @@ import {
   MessageSquare,
   Pencil,
   Play,
+  Plus,
   Quote,
   Radar,
   RotateCcw,
   Scale,
   Sparkles,
+  Trash2,
   FileSearch,
   GitBranch,
   ListChecks,
@@ -120,6 +123,11 @@ export default function AnalysisWorkspace({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [editingSummary, setEditingSummary] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [editingDeliverableId, setEditingDeliverableId] = useState<string | null>(null);
+  const [newDeliverableTitle, setNewDeliverableTitle] = useState('');
+  const [newDeliverableDesc, setNewDeliverableDesc] = useState('');
+  const [newQuestionText, setNewQuestionText] = useState('');
+  const [newQuestionTopic, setNewQuestionTopic] = useState('');
   const [askInput, setAskInput] = useState('');
   const [askLoading, setAskLoading] = useState(false);
   const [askResponse, setAskResponse] = useState<AskBriefReadyResponse | null>(null);
@@ -314,6 +322,85 @@ export default function AnalysisWorkspace({
     });
   };
 
+  const addDeliverable = () => {
+    if (!brief || !newDeliverableTitle.trim()) return;
+    const nextId = `DEL-${brief.deliverables.length + 1}`;
+    setBrief({
+      ...brief,
+      deliverables: [
+        ...brief.deliverables,
+        {
+          id: nextId,
+          title: newDeliverableTitle.trim(),
+          description: newDeliverableDesc.trim() || 'User-added deliverable.',
+          classification: 'proposed',
+          approvalState: 'pending',
+          completed: false,
+          acceptanceCriteria: [],
+        },
+      ],
+    });
+    setNewDeliverableTitle('');
+    setNewDeliverableDesc('');
+  };
+
+  const updateDeliverable = (id: string, title: string, description: string) => {
+    if (!brief) return;
+    setBrief({
+      ...brief,
+      deliverables: brief.deliverables.map((d) =>
+        d.id === id ? { ...d, title, description } : d
+      ),
+    });
+  };
+
+  const removeDeliverable = (id: string) => {
+    if (!brief) return;
+    setBrief({
+      ...brief,
+      deliverables: brief.deliverables.filter((d) => d.id !== id),
+    });
+  };
+
+  const addQuestion = () => {
+    if (!brief || !newQuestionText.trim()) return;
+    const nextId = `Q-${brief.clientQuestions.length + 1}`;
+    setBrief({
+      ...brief,
+      clientQuestions: [
+        ...brief.clientQuestions,
+        {
+          id: nextId,
+          question: newQuestionText.trim(),
+          priority: 'important_scope',
+          rationale: 'Added manually during brief review.',
+          relatedTopic: newQuestionTopic.trim() || 'General Scope',
+          answered: false,
+        },
+      ],
+    });
+    setNewQuestionText('');
+    setNewQuestionTopic('');
+  };
+
+  const removeQuestion = (id: string) => {
+    if (!brief) return;
+    setBrief({
+      ...brief,
+      clientQuestions: brief.clientQuestions.filter((q) => q.id !== id),
+    });
+  };
+
+  const toggleQuestionAnswered = (id: string) => {
+    if (!brief) return;
+    setBrief({
+      ...brief,
+      clientQuestions: brief.clientQuestions.map((q) =>
+        q.id === id ? { ...q, answered: !q.answered } : q
+      ),
+    });
+  };
+
   const handleAskBriefReady = async (questionOverride?: string) => {
     if (!brief) return;
     const question = (questionOverride ?? askInput).trim();
@@ -391,15 +478,30 @@ export default function AnalysisWorkspace({
         (c) => `- **${c.id}**: ${c.conflictingStatements.join(' vs. ')} — ${c.whyConflict}`
       ),
       '',
-      `## 6. Deliverables`,
-      ...b.deliverables.map(
-        (d) => `- [${d.completed ? 'x' : ' '}] **${d.title}** (${d.classification}, ${d.approvalState})`
+      `## 6. Dependencies`,
+      ...b.dependencies.map(
+        (dep) => `- [${dep.dependencyType}] **${dep.sourceRequirement}** -> ${dep.dependentComponent} (${dep.rationale})`
       ),
       '',
-      `## 7. Client Questions`,
-      ...b.clientQuestions.map((q, i) => `${i + 1}. [${q.priority}] ${q.question}`),
+      `## 7. Scope Risk Radar`,
+      ...b.scopeRisks.map(
+        (risk) => `- [${risk.riskLevel.toUpperCase()}] **${risk.title}**: ${risk.whyItMatters}`
+      ),
       '',
-      `## 8. Original Client Request`,
+      `## 8. Deliverables`,
+      ...b.deliverables.map((d) => {
+        const criteria = d.acceptanceCriteria
+          .map((ac) => `  - ${ac.criterion}${ac.isProposed ? ' (Proposed)' : ''}`)
+          .join('\n');
+        return `- [${d.completed ? 'x' : ' '}] **${d.title}** (${d.classification}, ${d.approvalState})${criteria ? `\n${criteria}` : ''}`;
+      }),
+      '',
+      `## 9. Client Questions`,
+      ...b.clientQuestions.map(
+        (q, i) => `${i + 1}. [${q.priority}] ${q.question}${q.answered ? ' (Answered)' : ''}`
+      ),
+      '',
+      `## 10. Original Client Request`,
       `> ${b.originalRequest}`,
     ];
     return lines.join('\n');
@@ -963,31 +1065,101 @@ export default function AnalysisWorkspace({
                   )}
 
                   {activeTab === 'dependencies' && (
-                    <div className="space-y-3">
-                      {brief.dependencies.map((dep) => (
-                        <div
-                          key={dep.id}
-                          className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-1.5 shadow-sm"
-                        >
-                          <div className="flex items-center justify-between gap-2">
+                    <div className="space-y-4">
+                      {brief.dependencies.length === 0 ? (
+                        <div className="rounded-xl border border-[#E2E8F0] bg-white p-6 text-sm text-[#64748B]">
+                          No requirement dependencies detected.
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-sm">
+                          <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
-                              <GitBranch className="h-4 w-4 text-[#69B9AD]" />
-                              <span>
-                                {dep.sourceRequirement} &rarr; {dep.dependentComponent}
-                              </span>
+                              <GitBranch className="h-4 w-4 text-[#3978E8]" />
+                              Dependency Graph
                             </div>
-                            <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#64748B]">
-                              {dep.dependencyType}
+                            <span className="text-xs text-[#64748B]">
+                              {brief.dependencies.length} mapped relationship(s)
                             </span>
                           </div>
-                          <p className="text-xs text-[#64748B]">{dep.rationale}</p>
+
+                          <div className="space-y-3">
+                            {brief.dependencies.map((dep) => {
+                              const badgeColor =
+                                dep.dependencyType === 'explicit'
+                                  ? 'border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A]'
+                                  : dep.dependencyType === 'potential'
+                                  ? 'border-[#D99A32]/30 bg-[#D99A32]/10 text-[#D99A32]'
+                                  : 'border-[#3978E8]/30 bg-[#3978E8]/10 text-[#3978E8]';
+                              return (
+                                <div
+                                  key={dep.id}
+                                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2"
+                                >
+                                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                                    <span className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#172554] shadow-sm">
+                                      {dep.sourceRequirement}
+                                    </span>
+                                    <div className="flex items-center gap-1.5 text-[#3978E8]">
+                                      <span className="hidden sm:inline-block h-px w-6 bg-[#3978E8]/50" />
+                                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${badgeColor}`}>
+                                        {dep.dependencyType.replace('_', ' ')}
+                                      </span>
+                                    </div>
+                                    <span className="inline-flex items-center rounded-lg border border-[#69B9AD]/40 bg-white px-2.5 py-1 text-xs font-semibold text-[#172554] shadow-sm">
+                                      {dep.dependentComponent}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-[#64748B]">{dep.rationale}</p>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      ))}
+                      )}
+
+                      {brief.unresolvedScopeDecisions.length > 0 && (
+                        <div className="rounded-2xl border border-[#D99A32]/30 bg-white p-4 space-y-2 shadow-sm">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#D99A32]">
+                            Unresolved Scope Decisions
+                          </h4>
+                          <ul className="list-disc list-inside space-y-1 text-xs text-[#64748B]">
+                            {brief.unresolvedScopeDecisions.map((item) => (
+                              <li key={item}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
                   )}
 
                   {activeTab === 'deliverables' && (
                     <div className="space-y-3">
+                      {/* Add Deliverable Form */}
+                      <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 space-y-2 shadow-sm">
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            value={newDeliverableTitle}
+                            onChange={(e) => setNewDeliverableTitle(e.target.value)}
+                            placeholder="Add deliverable title..."
+                            className="flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#172554] placeholder:text-[#94A3B8] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                          />
+                          <input
+                            value={newDeliverableDesc}
+                            onChange={(e) => setNewDeliverableDesc(e.target.value)}
+                            placeholder="Short description (optional)"
+                            className="flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#172554] placeholder:text-[#94A3B8] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                          />
+                          <button
+                            onClick={addDeliverable}
+                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#3978E8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2d68d4]"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Add
+                          </button>
+                        </div>
+                      </div>
+
                       {brief.deliverables.map((del) => (
                         <div
                           key={del.id}
@@ -1001,15 +1173,25 @@ export default function AnalysisWorkspace({
                                 onChange={() => toggleDeliverableComplete(del.id)}
                                 className="h-4 w-4 rounded border-[#E2E8F0] text-[#3978E8]"
                               />
-                              <span
-                                className={`text-sm font-semibold ${
-                                  del.completed
-                                    ? 'line-through text-[#94A3B8]'
-                                    : 'text-[#172554]'
-                                }`}
-                              >
-                                {del.title}
-                              </span>
+                              {editingDeliverableId === del.id ? (
+                                <input
+                                  value={del.title}
+                                  onChange={(e) =>
+                                    updateDeliverable(del.id, e.target.value, del.description)
+                                  }
+                                  className="rounded-md border border-[#3978E8] bg-[#F8FAFC] px-2 py-0.5 text-sm font-semibold text-[#172554] focus:outline-none"
+                                />
+                              ) : (
+                                <span
+                                  className={`text-sm font-semibold ${
+                                    del.completed
+                                      ? 'line-through text-[#94A3B8]'
+                                      : 'text-[#172554]'
+                                  }`}
+                                >
+                                  {del.title}
+                                </span>
+                              )}
                               <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#64748B]">
                                 {del.classification}
                               </span>
@@ -1038,10 +1220,43 @@ export default function AnalysisWorkspace({
                                 <XCircle className="h-3 w-3" />
                                 Reject
                               </button>
+                              <button
+                                onClick={() =>
+                                  setEditingDeliverableId(
+                                    editingDeliverableId === del.id ? null : del.id
+                                  )
+                                }
+                                className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-1.5 text-[#64748B] hover:text-[#172554]"
+                                title="Edit deliverable"
+                              >
+                                {editingDeliverableId === del.id ? (
+                                  <Check className="h-3 w-3 text-[#16A34A]" />
+                                ) : (
+                                  <Pencil className="h-3 w-3" />
+                                )}
+                              </button>
+                              <button
+                                onClick={() => removeDeliverable(del.id)}
+                                className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-1.5 text-[#64748B] hover:text-[#DC5555]"
+                                title="Remove deliverable"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
                             </div>
                           </div>
 
-                          <p className="text-xs text-[#64748B]">{del.description}</p>
+                          {editingDeliverableId === del.id ? (
+                            <textarea
+                              value={del.description}
+                              onChange={(e) =>
+                                updateDeliverable(del.id, del.title, e.target.value)
+                              }
+                              rows={2}
+                              className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:outline-none"
+                            />
+                          ) : (
+                            <p className="text-xs text-[#64748B]">{del.description}</p>
+                          )}
 
                           {del.acceptanceCriteria.length > 0 && (
                             <div className="pt-1 space-y-1">
@@ -1066,10 +1281,39 @@ export default function AnalysisWorkspace({
 
                   {activeTab === 'questions' && (
                     <div className="space-y-3">
+                      {/* Add Client Question Form */}
+                      <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 space-y-2 shadow-sm">
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            value={newQuestionText}
+                            onChange={(e) => setNewQuestionText(e.target.value)}
+                            placeholder="Add a custom clarification question..."
+                            className="flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#172554] placeholder:text-[#94A3B8] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                          />
+                          <input
+                            value={newQuestionTopic}
+                            onChange={(e) => setNewQuestionTopic(e.target.value)}
+                            placeholder="Topic (e.g. Budget)"
+                            className="sm:w-40 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#172554] placeholder:text-[#94A3B8] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                          />
+                          <button
+                            onClick={addQuestion}
+                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#3978E8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2d68d4]"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Add
+                          </button>
+                        </div>
+                      </div>
+
                       {brief.clientQuestions.map((q) => (
                         <div
                           key={q.id}
-                          className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2 shadow-sm"
+                          className={`rounded-xl border p-4 space-y-2 shadow-sm ${
+                            q.answered
+                              ? 'border-[#16A34A]/30 bg-[#16A34A]/5'
+                              : 'border-[#E2E8F0] bg-white'
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3978E8]">
@@ -1077,6 +1321,12 @@ export default function AnalysisWorkspace({
                               {q.priority.replace('_', ' ')} · {q.relatedTopic}
                             </span>
                             <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => toggleQuestionAnswered(q.id)}
+                                className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#172554]"
+                              >
+                                {q.answered ? 'Answered ✓' : 'Mark Answered'}
+                              </button>
                               <button
                                 onClick={() =>
                                   setEditingQuestionId(editingQuestionId === q.id ? null : q.id)
@@ -1090,6 +1340,13 @@ export default function AnalysisWorkspace({
                                 className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#172554]"
                               >
                                 {copiedKey === q.id ? 'Copied' : 'Copy'}
+                              </button>
+                              <button
+                                onClick={() => removeQuestion(q.id)}
+                                className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-1 text-[#64748B] hover:text-[#DC5555]"
+                                title="Remove question"
+                              >
+                                <Trash2 className="h-3 w-3" />
                               </button>
                             </div>
                           </div>
