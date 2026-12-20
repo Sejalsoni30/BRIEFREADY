@@ -23,14 +23,34 @@ import {
   FileSearch,
   GitBranch,
   ListChecks,
+  Lock,
+  Unlock,
   XCircle,
   Info,
 } from 'lucide-react';
 import BriefReadyLogo from './BriefReadyLogo.js';
+import {
+  EditedBadge,
+  ItemEditActions,
+  ToastNotification,
+} from './BriefItemControls.js';
 import type {
+  AmbiguityItem,
   AskBriefReadyResponse,
+  ClientQuestion,
+  ContradictionItem,
+  DeliverableClassification,
+  DeliverableItem,
+  DependencyItem,
+  DependencyType,
+  EvidenceStatus,
+  ExtractedRequirement,
+  MissingDecision,
   PipelineStageStatus,
+  PriorityLevel,
   ProjectBrief,
+  QuestionPriority,
+  RequirementCategory,
   ScopeComparisonResult,
 } from '@briefready/shared';
 import { EXAMPLE_PRESETS, DEMO_EXAMPLE_BRIEF } from '../data/examplePresets.js';
@@ -121,14 +141,73 @@ export default function AnalysisWorkspace({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [highlightedQuote, setHighlightedQuote] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [editingSummary, setEditingSummary] = useState(false);
-  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
-  const [editingDeliverableId, setEditingDeliverableId] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [unlockNewRequest, setUnlockNewRequest] = useState(false);
+
+  const [baselineBrief, setBaselineBrief] = useState<ProjectBrief | null>(() => {
+    const active =
+      initialBrief ??
+      (() => {
+        try {
+          const saved = localStorage.getItem('briefready_saved_brief');
+          return saved ? (JSON.parse(saved) as ProjectBrief) : null;
+        } catch {
+          return null;
+        }
+      })();
+    if (!active) return null;
+    try {
+      const savedBase = localStorage.getItem(`briefready_baseline_${active.id}`);
+      return savedBase
+        ? (JSON.parse(savedBase) as ProjectBrief)
+        : structuredClone(active);
+    } catch {
+      return structuredClone(active);
+    }
+  });
+
+  const [editedMap, setEditedMap] = useState<Record<string, boolean>>(() => {
+    const active =
+      initialBrief ??
+      (() => {
+        try {
+          const saved = localStorage.getItem('briefready_saved_brief');
+          return saved ? (JSON.parse(saved) as ProjectBrief) : null;
+        } catch {
+          return null;
+        }
+      })();
+    if (!active) return {};
+    try {
+      const savedEdits = localStorage.getItem(`briefready_edits_${active.id}`);
+      return savedEdits ? (JSON.parse(savedEdits) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [activeEditKey, setActiveEditKey] = useState<string | null>(null);
+  const [summaryDraft, setSummaryDraft] = useState('');
+  const [reqDraft, setReqDraft] = useState<ExtractedRequirement | null>(null);
+  const [ambDraft, setAmbDraft] = useState<
+    (AmbiguityItem & { interpretationsText: string }) | null
+  >(null);
+  const [missingDraft, setMissingDraft] = useState<MissingDecision | null>(null);
+  const [contraDraft, setContraDraft] = useState<ContradictionItem | null>(null);
+  const [depDraft, setDepDraft] = useState<DependencyItem | null>(null);
+  const [delDraft, setDelDraft] = useState<DeliverableItem | null>(null);
+  const [questionDraft, setQuestionDraft] = useState<ClientQuestion | null>(null);
+
   const [newDeliverableTitle, setNewDeliverableTitle] = useState('');
   const [newDeliverableDesc, setNewDeliverableDesc] = useState('');
   const [newQuestionText, setNewQuestionText] = useState('');
   const [newQuestionTopic, setNewQuestionTopic] = useState('');
   const [newCriterionDrafts, setNewCriterionDrafts] = useState<Record<string, string>>({});
+  const [editingCriterion, setEditingCriterion] = useState<{
+    delId: string;
+    acId: string;
+    text: string;
+  } | null>(null);
   const [askInput, setAskInput] = useState('');
   const [askLoading, setAskLoading] = useState(false);
   const [askResponse, setAskResponse] = useState<AskBriefReadyResponse | null>(null);
@@ -138,32 +217,184 @@ export default function AnalysisWorkspace({
   const [compareResult, setCompareResult] = useState<ScopeComparisonResult | null>(null);
   const [compareError, setCompareError] = useState<string | null>(null);
 
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2200);
+  };
+
   useEffect(() => {
     try {
       if (brief) {
         localStorage.setItem('briefready_saved_brief', JSON.stringify(brief));
+        localStorage.setItem(`briefready_edits_${brief.id}`, JSON.stringify(editedMap));
+        if (baselineBrief && baselineBrief.id === brief.id) {
+          localStorage.setItem(
+            `briefready_baseline_${brief.id}`,
+            JSON.stringify(baselineBrief)
+          );
+        }
       } else {
         localStorage.removeItem('briefready_saved_brief');
       }
     } catch {
       // Ignore storage quota errors
     }
-  }, [brief]);
+  }, [brief, editedMap, baselineBrief]);
+
+  const cancelActiveEdit = () => {
+    setActiveEditKey(null);
+    setReqDraft(null);
+    setAmbDraft(null);
+    setMissingDraft(null);
+    setContraDraft(null);
+    setDepDraft(null);
+    setDelDraft(null);
+    setQuestionDraft(null);
+    setEditingCriterion(null);
+  };
+
+  const applyNewBriefSession = (data: ProjectBrief) => {
+    const clone = structuredClone(data);
+    setBrief(clone);
+    setBaselineBrief(structuredClone(data));
+    setEditedMap({});
+    setRequestText(data.originalRequest);
+    setUnlockNewRequest(false);
+    cancelActiveEdit();
+    try {
+      localStorage.setItem(`briefready_baseline_${data.id}`, JSON.stringify(data));
+      localStorage.setItem(`briefready_edits_${data.id}`, JSON.stringify({}));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const isItemEdited = (section: string, id: string) =>
+    Boolean(editedMap[`${section}:${id}`]);
+
+  const markItemEdited = (section: string, id: string) => {
+    setEditedMap((prev) => ({ ...prev, [`${section}:${id}`]: true }));
+  };
+
+  const clearItemEdited = (section: string, id: string) => {
+    setEditedMap((prev) => {
+      const next = { ...prev };
+      delete next[`${section}:${id}`];
+      return next;
+    });
+  };
+
+  const canRevertItem = (section: string, id: string): boolean => {
+    if (!baselineBrief) return false;
+    switch (section) {
+      case 'overview':
+        return true;
+      case 'requirement':
+        return baselineBrief.requirements.some((r) => r.id === id);
+      case 'ambiguity':
+        return baselineBrief.ambiguities.some((a) => a.id === id);
+      case 'missing':
+        return baselineBrief.missingDecisions.some((m) => m.id === id);
+      case 'contradiction':
+        return baselineBrief.contradictions.some((c) => c.id === id);
+      case 'dependency':
+        return baselineBrief.dependencies.some((d) => d.id === id);
+      case 'deliverable':
+        return baselineBrief.deliverables.some((d) => d.id === id);
+      case 'question':
+        return baselineBrief.clientQuestions.some((q) => q.id === id);
+      default:
+        return false;
+    }
+  };
+
+  const revertItem = (section: string, id: string) => {
+    if (!brief || !baselineBrief) return;
+    if (section === 'overview' && id === 'summary') {
+      setBrief({
+        ...brief,
+        overview: { ...brief.overview, summary: baselineBrief.overview.summary },
+      });
+    } else if (section === 'requirement') {
+      const orig = baselineBrief.requirements.find((r) => r.id === id);
+      if (!orig) return;
+      setBrief({
+        ...brief,
+        requirements: brief.requirements.map((r) => (r.id === id ? structuredClone(orig) : r)),
+      });
+    } else if (section === 'ambiguity') {
+      const orig = baselineBrief.ambiguities.find((a) => a.id === id);
+      if (!orig) return;
+      setBrief({
+        ...brief,
+        ambiguities: brief.ambiguities.map((a) => (a.id === id ? structuredClone(orig) : a)),
+      });
+    } else if (section === 'missing') {
+      const orig = baselineBrief.missingDecisions.find((m) => m.id === id);
+      if (!orig) return;
+      setBrief({
+        ...brief,
+        missingDecisions: brief.missingDecisions.map((m) =>
+          m.id === id ? structuredClone(orig) : m
+        ),
+      });
+    } else if (section === 'contradiction') {
+      const orig = baselineBrief.contradictions.find((c) => c.id === id);
+      if (!orig) return;
+      setBrief({
+        ...brief,
+        contradictions: brief.contradictions.map((c) =>
+          c.id === id ? structuredClone(orig) : c
+        ),
+      });
+    } else if (section === 'dependency') {
+      const orig = baselineBrief.dependencies.find((d) => d.id === id);
+      if (!orig) return;
+      setBrief({
+        ...brief,
+        dependencies: brief.dependencies.map((d) => (d.id === id ? structuredClone(orig) : d)),
+      });
+    } else if (section === 'deliverable') {
+      const orig = baselineBrief.deliverables.find((d) => d.id === id);
+      if (!orig) return;
+      setBrief({
+        ...brief,
+        deliverables: brief.deliverables.map((d) => (d.id === id ? structuredClone(orig) : d)),
+      });
+    } else if (section === 'question') {
+      const orig = baselineBrief.clientQuestions.find((q) => q.id === id);
+      if (!orig) return;
+      setBrief({
+        ...brief,
+        clientQuestions: brief.clientQuestions.map((q) =>
+          q.id === id ? structuredClone(orig) : q
+        ),
+      });
+    }
+    clearItemEdited(section, id);
+    cancelActiveEdit();
+    showToast(`Reverted ${id} to AI-generated value`);
+  };
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const sourceLocked = Boolean(brief) && !unlockNewRequest;
 
-  const handleCopy = async (text: string, key: string) => {
+  const handleCopy = async (text: string, key: string, toastLabel = 'Copied to clipboard') => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
+      showToast(toastLabel);
       setTimeout(() => setCopiedKey(null), 1800);
     } catch {
-      // Clipboard API may be unavailable in restricted contexts
+      showToast('Clipboard permission blocked in this browser');
     }
   };
 
   const handleLocateQuote = (quote: string) => {
     setHighlightedQuote(quote);
+    setUnlockNewRequest(false);
     const el = textareaRef.current;
     if (!el || !brief) return;
 
@@ -236,15 +467,17 @@ export default function AnalysisWorkspace({
               throw new Error(errPayload.error || 'Pipeline stage failed');
             } else if (eventLine === 'complete') {
               const data = JSON.parse(dataLine) as ProjectBrief;
-              setBrief(data);
+              applyNewBriefSession(data);
               setActiveTab('overview');
+              showToast('Analysis complete — ready to edit and export');
             }
           }
         }
       } else {
         const data = (await response.json()) as ProjectBrief;
-        setBrief(data);
+        applyNewBriefSession(data);
         setActiveTab('overview');
+        showToast('Analysis complete — ready to edit and export');
       }
     } catch (err: unknown) {
       setErrorMessage(
@@ -256,8 +489,7 @@ export default function AnalysisWorkspace({
   };
 
   const handleLoadExample = () => {
-    setRequestText(DEMO_EXAMPLE_BRIEF.originalRequest);
-    setBrief(structuredClone(DEMO_EXAMPLE_BRIEF));
+    applyNewBriefSession(DEMO_EXAMPLE_BRIEF);
     setErrorMessage(null);
     setHighlightedQuote(null);
     setAskResponse(null);
@@ -267,11 +499,24 @@ export default function AnalysisWorkspace({
     setUpdatedRequestText('');
     setHasPipelineRun(false);
     setActiveTab('overview');
+    showToast('Loaded interactive example brief');
   };
 
   const handleReset = () => {
+    if (brief) {
+      try {
+        localStorage.removeItem(`briefready_baseline_${brief.id}`);
+        localStorage.removeItem(`briefready_edits_${brief.id}`);
+      } catch {
+        // Ignore storage errors
+      }
+    }
     setRequestText('');
     setBrief(null);
+    setBaselineBrief(null);
+    setEditedMap({});
+    setUnlockNewRequest(false);
+    cancelActiveEdit();
     setErrorMessage(null);
     setHighlightedQuote(null);
     setAskResponse(null);
@@ -281,6 +526,7 @@ export default function AnalysisWorkspace({
     setUpdatedRequestText('');
     setHasPipelineRun(false);
     setStageStatuses(createInitialStageStatuses());
+    showToast('Workspace reset');
   };
 
   const toggleDeliverableApproval = (id: string, state: 'approved' | 'rejected') => {
@@ -291,6 +537,7 @@ export default function AnalysisWorkspace({
         d.id === id ? { ...d, approvalState: d.approvalState === state ? 'pending' : state } : d
       ),
     });
+    markItemEdited('deliverable', id);
   };
 
   const toggleDeliverableComplete = (id: string) => {
@@ -301,6 +548,7 @@ export default function AnalysisWorkspace({
         d.id === id ? { ...d, completed: !d.completed } : d
       ),
     });
+    markItemEdited('deliverable', id);
   };
 
   const toggleAmbiguityResolved = (id: string) => {
@@ -311,11 +559,56 @@ export default function AnalysisWorkspace({
         a.id === id ? { ...a, resolved: !a.resolved } : a
       ),
     });
+    markItemEdited('ambiguity', id);
   };
 
   const handleExportJson = () => {
     if (!brief) return;
-    const blob = new Blob([JSON.stringify(brief, null, 2)], {
+    const editedKeys = Object.keys(editedMap).filter((k) => editedMap[k]);
+    const exportPayload = {
+      ...brief,
+      // Guarantee verbatim original request in export
+      originalRequest: baselineBrief?.originalRequest ?? brief.originalRequest,
+      overview: {
+        ...brief.overview,
+        ...(isItemEdited('overview', 'summary') ? { edited: true } : {}),
+      },
+      requirements: brief.requirements.map((r) => ({
+        ...r,
+        ...(isItemEdited('requirement', r.id) ? { edited: true } : {}),
+      })),
+      ambiguities: brief.ambiguities.map((a) => ({
+        ...a,
+        ...(isItemEdited('ambiguity', a.id) ? { edited: true } : {}),
+      })),
+      missingDecisions: brief.missingDecisions.map((m) => ({
+        ...m,
+        ...(isItemEdited('missing', m.id) ? { edited: true } : {}),
+      })),
+      contradictions: brief.contradictions.map((c) => ({
+        ...c,
+        ...(isItemEdited('contradiction', c.id) ? { edited: true } : {}),
+      })),
+      dependencies: brief.dependencies.map((d) => ({
+        ...d,
+        ...(isItemEdited('dependency', d.id) ? { edited: true } : {}),
+      })),
+      deliverables: brief.deliverables.map((d) => ({
+        ...d,
+        ...(isItemEdited('deliverable', d.id) ? { edited: true } : {}),
+      })),
+      clientQuestions: brief.clientQuestions.map((q) => ({
+        ...q,
+        ...(isItemEdited('question', q.id) ? { edited: true } : {}),
+      })),
+      exportMeta: {
+        exportedAt: new Date().toISOString(),
+        originalRequestPreserved: true,
+        editedItemCount: editedKeys.length,
+        editedKeys,
+      },
+    };
+    const blob = new Blob([JSON.stringify(exportPayload, null, 2)], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);
@@ -324,26 +617,206 @@ export default function AnalysisWorkspace({
     a.download = `briefready-${brief.id.slice(0, 8)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    showToast(
+      editedKeys.length > 0
+        ? `Exported JSON with ${editedKeys.length} edited item(s)`
+        : 'Exported project brief JSON'
+    );
   };
 
-  const updateSummary = (summary: string) => {
-    if (!brief) return;
-    setBrief({ ...brief, overview: { ...brief.overview, summary } });
+  const saveSummary = () => {
+    if (!brief || !summaryDraft.trim()) return;
+    setBrief({
+      ...brief,
+      overview: { ...brief.overview, summary: summaryDraft.trim() },
+    });
+    markItemEdited('overview', 'summary');
+    cancelActiveEdit();
+    showToast('Saved overview summary');
   };
 
-  const updateQuestionText = (id: string, question: string) => {
-    if (!brief) return;
+  const saveRequirement = () => {
+    if (!brief || !reqDraft || !reqDraft.description.trim()) return;
+    setBrief({
+      ...brief,
+      requirements: brief.requirements.map((r) =>
+        r.id === reqDraft.id
+          ? {
+              ...r,
+              description: reqDraft.description.trim(),
+              category: reqDraft.category,
+              evidenceStatus: reqDraft.evidenceStatus,
+            }
+          : r
+      ),
+    });
+    markItemEdited('requirement', reqDraft.id);
+    cancelActiveEdit();
+    showToast(`Saved ${reqDraft.id}`);
+  };
+
+  const saveAmbiguity = () => {
+    if (!brief || !ambDraft || !ambDraft.whyAmbiguous.trim()) return;
+    const interpretations = ambDraft.interpretationsText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setBrief({
+      ...brief,
+      ambiguities: brief.ambiguities.map((a) =>
+        a.id === ambDraft.id
+          ? {
+              ...a,
+              whyAmbiguous: ambDraft.whyAmbiguous.trim(),
+              possibleInterpretations:
+                interpretations.length > 0 ? interpretations : a.possibleInterpretations,
+              informationNeeded: ambDraft.informationNeeded.trim(),
+              priority: ambDraft.priority,
+              resolutionNote: ambDraft.resolutionNote?.trim() || undefined,
+            }
+          : a
+      ),
+    });
+    markItemEdited('ambiguity', ambDraft.id);
+    cancelActiveEdit();
+    showToast(`Saved ${ambDraft.id}`);
+  };
+
+  const saveMissingDecision = () => {
+    if (!brief || !missingDraft || !missingDraft.missingDecision.trim()) return;
+    setBrief({
+      ...brief,
+      missingDecisions: brief.missingDecisions.map((m) =>
+        m.id === missingDraft.id
+          ? {
+              ...m,
+              missingDecision: missingDraft.missingDecision.trim(),
+              whyItMatters: missingDraft.whyItMatters.trim(),
+              impactIfUnresolved: missingDraft.impactIfUnresolved.trim(),
+              recommendedQuestion: missingDraft.recommendedQuestion.trim(),
+              priority: missingDraft.priority,
+            }
+          : m
+      ),
+    });
+    markItemEdited('missing', missingDraft.id);
+    cancelActiveEdit();
+    showToast(`Saved ${missingDraft.id}`);
+  };
+
+  const saveContradiction = () => {
+    if (!brief || !contraDraft) return;
+    setBrief({
+      ...brief,
+      contradictions: brief.contradictions.map((c) =>
+        c.id === contraDraft.id
+          ? {
+              ...c,
+              conflictingStatements: [
+                contraDraft.conflictingStatements[0].trim() || c.conflictingStatements[0],
+                contraDraft.conflictingStatements[1].trim() || c.conflictingStatements[1],
+              ],
+              whyConflict: contraDraft.whyConflict.trim(),
+              clarificationNeeded: contraDraft.clarificationNeeded.trim(),
+              severity: contraDraft.severity,
+            }
+          : c
+      ),
+    });
+    markItemEdited('contradiction', contraDraft.id);
+    cancelActiveEdit();
+    showToast(`Saved ${contraDraft.id}`);
+  };
+
+  const saveDependency = () => {
+    if (!brief || !depDraft || !depDraft.sourceRequirement.trim()) return;
+    setBrief({
+      ...brief,
+      dependencies: brief.dependencies.map((d) =>
+        d.id === depDraft.id
+          ? {
+              ...d,
+              sourceRequirement: depDraft.sourceRequirement.trim(),
+              dependentComponent: depDraft.dependentComponent.trim(),
+              dependencyType: depDraft.dependencyType,
+              rationale: depDraft.rationale.trim(),
+              unresolvedScopeDecision: depDraft.unresolvedScopeDecision?.trim() || undefined,
+            }
+          : d
+      ),
+    });
+    markItemEdited('dependency', depDraft.id);
+    cancelActiveEdit();
+    showToast(`Saved ${depDraft.id}`);
+  };
+
+  const saveDeliverable = () => {
+    if (!brief || !delDraft || !delDraft.title.trim()) return;
+    setBrief({
+      ...brief,
+      deliverables: brief.deliverables.map((d) =>
+        d.id === delDraft.id
+          ? {
+              ...d,
+              title: delDraft.title.trim(),
+              description: delDraft.description.trim(),
+              classification: delDraft.classification,
+            }
+          : d
+      ),
+    });
+    markItemEdited('deliverable', delDraft.id);
+    cancelActiveEdit();
+    showToast(`Saved ${delDraft.id}`);
+  };
+
+  const saveCriterion = () => {
+    if (!brief || !editingCriterion || !editingCriterion.text.trim()) return;
+    setBrief({
+      ...brief,
+      deliverables: brief.deliverables.map((d) =>
+        d.id === editingCriterion.delId
+          ? {
+              ...d,
+              acceptanceCriteria: d.acceptanceCriteria.map((ac) =>
+                ac.id === editingCriterion.acId
+                  ? { ...ac, criterion: editingCriterion.text.trim() }
+                  : ac
+              ),
+            }
+          : d
+      ),
+    });
+    markItemEdited('deliverable', editingCriterion.delId);
+    setEditingCriterion(null);
+    showToast('Saved acceptance criterion');
+  };
+
+  const saveQuestion = () => {
+    if (!brief || !questionDraft || !questionDraft.question.trim()) return;
     setBrief({
       ...brief,
       clientQuestions: brief.clientQuestions.map((q) =>
-        q.id === id ? { ...q, question } : q
+        q.id === questionDraft.id
+          ? {
+              ...q,
+              question: questionDraft.question.trim(),
+              priority: questionDraft.priority,
+              relatedTopic: questionDraft.relatedTopic.trim(),
+              rationale: questionDraft.rationale.trim(),
+              clientAnswer: questionDraft.clientAnswer?.trim() || undefined,
+            }
+          : q
       ),
     });
+    markItemEdited('question', questionDraft.id);
+    cancelActiveEdit();
+    showToast(`Saved ${questionDraft.id}`);
   };
 
   const addDeliverable = () => {
     if (!brief || !newDeliverableTitle.trim()) return;
-    const nextId = `DEL-${brief.deliverables.length + 1}`;
+    const nextId = `DEL-${Date.now().toString(36).slice(-4).toUpperCase()}`;
     setBrief({
       ...brief,
       deliverables: [
@@ -359,18 +832,10 @@ export default function AnalysisWorkspace({
         },
       ],
     });
+    markItemEdited('deliverable', nextId);
     setNewDeliverableTitle('');
     setNewDeliverableDesc('');
-  };
-
-  const updateDeliverable = (id: string, title: string, description: string) => {
-    if (!brief) return;
-    setBrief({
-      ...brief,
-      deliverables: brief.deliverables.map((d) =>
-        d.id === id ? { ...d, title, description } : d
-      ),
-    });
+    showToast(`Added deliverable ${nextId}`);
   };
 
   const removeDeliverable = (id: string) => {
@@ -379,11 +844,14 @@ export default function AnalysisWorkspace({
       ...brief,
       deliverables: brief.deliverables.filter((d) => d.id !== id),
     });
+    clearItemEdited('deliverable', id);
+    if (activeEditKey === `deliverable:${id}`) cancelActiveEdit();
+    showToast(`Removed deliverable ${id}`);
   };
 
   const addQuestion = () => {
     if (!brief || !newQuestionText.trim()) return;
-    const nextId = `Q-${brief.clientQuestions.length + 1}`;
+    const nextId = `Q-${Date.now().toString(36).slice(-4).toUpperCase()}`;
     setBrief({
       ...brief,
       clientQuestions: [
@@ -398,8 +866,10 @@ export default function AnalysisWorkspace({
         },
       ],
     });
+    markItemEdited('question', nextId);
     setNewQuestionText('');
     setNewQuestionTopic('');
+    showToast(`Added question ${nextId}`);
   };
 
   const removeQuestion = (id: string) => {
@@ -408,6 +878,9 @@ export default function AnalysisWorkspace({
       ...brief,
       clientQuestions: brief.clientQuestions.filter((q) => q.id !== id),
     });
+    clearItemEdited('question', id);
+    if (activeEditKey === `question:${id}`) cancelActiveEdit();
+    showToast(`Removed question ${id}`);
   };
 
   const toggleQuestionAnswered = (id: string) => {
@@ -418,6 +891,7 @@ export default function AnalysisWorkspace({
         q.id === id ? { ...q, answered: !q.answered } : q
       ),
     });
+    markItemEdited('question', id);
   };
 
   const addAcceptanceCriterion = (deliverableId: string) => {
@@ -433,7 +907,7 @@ export default function AnalysisWorkspace({
               acceptanceCriteria: [
                 ...d.acceptanceCriteria,
                 {
-                  id: `AC-${d.acceptanceCriteria.length + 1}`,
+                  id: `AC-${Date.now().toString(36).slice(-4).toUpperCase()}`,
                   criterion: text,
                   isProposed: true,
                   approved: false,
@@ -443,7 +917,9 @@ export default function AnalysisWorkspace({
           : d
       ),
     });
+    markItemEdited('deliverable', deliverableId);
     setNewCriterionDrafts((prev) => ({ ...prev, [deliverableId]: '' }));
+    showToast('Added acceptance criterion');
   };
 
   const removeAcceptanceCriterion = (deliverableId: string, criterionId: string) => {
@@ -459,6 +935,8 @@ export default function AnalysisWorkspace({
           : d
       ),
     });
+    markItemEdited('deliverable', deliverableId);
+    showToast('Removed acceptance criterion');
   };
 
   const handleAskBriefReady = async (questionOverride?: string) => {
@@ -516,36 +994,49 @@ export default function AnalysisWorkspace({
   };
 
   const formatBriefMarkdown = (b: ProjectBrief) => {
+    const editedTag = (section: string, id: string) =>
+      isItemEdited(section, id) ? ' [Edited]' : '';
+    const verbatimOriginal = baselineBrief?.originalRequest ?? b.originalRequest;
     const lines = [
       `# ${b.overview.title}`,
       '',
-      `## 1. Overview`,
+      `## 1. Overview${editedTag('overview', 'summary')}`,
       b.overview.summary,
       '',
-      `## 2. Confirmed Requirements (Quote-Backed)`,
+      `## 2. Requirements (Quote-Backed)`,
       ...b.requirements.map(
-        (r) => `- **${r.id}** [${r.evidenceStatus}]: ${r.description} (Quote: "${r.supportingQuote}")`
+        (r) =>
+          `- **${r.id}** [${r.category} · ${r.evidenceStatus}]${editedTag('requirement', r.id)}: ${r.description} (Quote: "${r.supportingQuote}")`
       ),
       '',
       `## 3. Ambiguities`,
-      ...b.ambiguities.map((a) => `- **${a.id}** ("${a.originalPhrase}"): ${a.whyAmbiguous}`),
+      ...b.ambiguities.map(
+        (a) =>
+          `- **${a.id}**${editedTag('ambiguity', a.id)} ("${a.originalPhrase}") [${a.priority}${a.resolved ? ', Resolved' : ''}]: ${a.whyAmbiguous} — Needed: ${a.informationNeeded}`
+      ),
       '',
       `## 4. Missing Decisions`,
-      ...b.missingDecisions.map((m) => `- **${m.missingDecision}**: ${m.whyItMatters}`),
+      ...b.missingDecisions.map(
+        (m) =>
+          `- **${m.id} ${m.missingDecision}** [${m.priority}]${editedTag('missing', m.id)}: ${m.whyItMatters} (Impact: ${m.impactIfUnresolved})`
+      ),
       '',
       `## 5. Contradictions`,
       ...b.contradictions.map(
-        (c) => `- **${c.id}**: ${c.conflictingStatements.join(' vs. ')} — ${c.whyConflict}`
+        (c) =>
+          `- **${c.id}** [${c.severity}]${editedTag('contradiction', c.id)}: ${c.conflictingStatements.join(' vs. ')} — ${c.whyConflict} (Clarification: ${c.clarificationNeeded})`
       ),
       '',
       `## 6. Dependencies`,
       ...b.dependencies.map(
-        (dep) => `- [${dep.dependencyType}] **${dep.sourceRequirement}** -> ${dep.dependentComponent} (${dep.rationale})`
+        (dep) =>
+          `- [${dep.dependencyType}]${editedTag('dependency', dep.id)} **${dep.sourceRequirement}** -> ${dep.dependentComponent} (${dep.rationale})`
       ),
       '',
       `## 7. Scope Risk Radar`,
       ...b.scopeRisks.map(
-        (risk) => `- [${risk.riskLevel.toUpperCase()}] **${risk.title}**: ${risk.whyItMatters}`
+        (risk) =>
+          `- [${risk.riskLevel.toUpperCase()}] **${risk.title}**: ${risk.whyItMatters}`
       ),
       '',
       `## 8. Deliverables`,
@@ -553,16 +1044,17 @@ export default function AnalysisWorkspace({
         const criteria = d.acceptanceCriteria
           .map((ac) => `  - ${ac.criterion}${ac.isProposed ? ' (Proposed)' : ''}`)
           .join('\n');
-        return `- [${d.completed ? 'x' : ' '}] **${d.title}** (${d.classification}, ${d.approvalState})${criteria ? `\n${criteria}` : ''}`;
+        return `- [${d.completed ? 'x' : ' '}] **${d.title}** (${d.classification}, ${d.approvalState})${editedTag('deliverable', d.id)}${d.description ? ` — ${d.description}` : ''}${criteria ? `\n${criteria}` : ''}`;
       }),
       '',
       `## 9. Client Questions`,
       ...b.clientQuestions.map(
-        (q, i) => `${i + 1}. [${q.priority}] ${q.question}${q.answered ? ' (Answered)' : ''}`
+        (q, i) =>
+          `${i + 1}. [${q.priority} · ${q.relatedTopic}]${editedTag('question', q.id)} ${q.question}${q.answered ? ' (Answered)' : ''}${q.clientAnswer ? `\n   - Client answer: ${q.clientAnswer}` : ''}`
       ),
       '',
-      `## 10. Original Client Request`,
-      `> ${b.originalRequest}`,
+      `## 10. Original Client Request (Preserved Verbatim)`,
+      `> ${verbatimOriginal}`,
     ];
     return lines.join('\n');
   };
@@ -617,7 +1109,13 @@ export default function AnalysisWorkspace({
                   Export JSON
                 </button>
                 <button
-                  onClick={() => handleCopy(formatBriefMarkdown(brief), 'full-brief')}
+                  onClick={() =>
+                    handleCopy(
+                      formatBriefMarkdown(brief),
+                      'full-brief',
+                      'Copied full brief to clipboard'
+                    )
+                  }
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#3978E8] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#2d68d4] transition-colors"
                 >
                   {copiedKey === 'full-brief' ? (
@@ -640,20 +1138,55 @@ export default function AnalysisWorkspace({
 
       {/* Split-Screen Content */}
       <div className="mx-auto w-full max-w-[1600px] flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0">
-        {/* Left Panel: Original Request Editor */}
+        {/* Left Panel: Original Request Editor (Read-Only when Brief is Loaded) */}
         <section className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] p-5 sm:p-6 flex flex-col gap-4 bg-white">
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#172554]">
-                Original Client Request
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#172554]">
+                  Original Client Request
+                </h2>
+                {sourceLocked && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#16A34A]/30 bg-[#16A34A]/10 px-2 py-0.5 text-[10px] font-semibold text-[#16A34A]">
+                    <Lock className="h-2.5 w-2.5" />
+                    Read-Only · Verbatim
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-[#64748B] mt-0.5">
-                Preserved verbatim — edits to brief items never alter this source text.
+                {sourceLocked
+                  ? 'Locked while editing brief items so the source quote record never mutates.'
+                  : 'Paste a client email or chat message to run the 9-stage analysis pipeline.'}
               </p>
             </div>
-            <span className="font-mono text-xs text-[#64748B]">
-              {requestText.length.toLocaleString()} / 20,000
-            </span>
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <span className="font-mono text-xs text-[#64748B]">
+                {(sourceLocked && brief
+                  ? brief.originalRequest.length
+                  : requestText.length
+                ).toLocaleString()}{' '}
+                / 20,000
+              </span>
+              {brief && (
+                <button
+                  type="button"
+                  onClick={() => setUnlockNewRequest((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold text-[#3978E8] hover:border-[#3978E8]/40 transition-colors"
+                >
+                  {sourceLocked ? (
+                    <>
+                      <Unlock className="h-2.5 w-2.5" />
+                      New Request
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-2.5 w-2.5" />
+                      View Source
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Example Presets */}
@@ -662,6 +1195,7 @@ export default function AnalysisWorkspace({
               <button
                 key={preset.id}
                 onClick={() => {
+                  if (sourceLocked) setUnlockNewRequest(true);
                   setRequestText(preset.text);
                   setErrorMessage(null);
                 }}
@@ -692,11 +1226,22 @@ export default function AnalysisWorkspace({
 
           <textarea
             ref={textareaRef}
-            value={requestText}
-            onChange={(e) => setRequestText(e.target.value)}
+            value={
+              sourceLocked && brief
+                ? (baselineBrief?.originalRequest ?? brief.originalRequest)
+                : requestText
+            }
+            readOnly={sourceLocked}
+            onChange={(e) => {
+              if (!sourceLocked) setRequestText(e.target.value);
+            }}
             maxLength={20000}
             placeholder="Paste the client's email, chat message, or project request here..."
-            className="w-full flex-1 min-h-[260px] lg:min-h-[380px] resize-none rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-sm text-[#172554] placeholder:text-[#94A3B8] focus:border-[#3978E8] focus:bg-white focus:outline-none leading-relaxed font-mono transition-colors"
+            className={`w-full flex-1 min-h-[260px] lg:min-h-[380px] resize-none rounded-xl border p-4 text-sm text-[#172554] placeholder:text-[#94A3B8] focus:outline-none leading-relaxed font-mono transition-colors ${
+              sourceLocked
+                ? 'border-[#E2E8F0] bg-[#F8FAFC]/80 cursor-default select-text'
+                : 'border-[#E2E8F0] bg-[#F8FAFC] focus:border-[#3978E8] focus:bg-white'
+            }`}
           />
 
           {errorMessage && (
@@ -898,30 +1443,40 @@ export default function AnalysisWorkspace({
                             {brief.understanding.businessDomain}
                           </span>
                         </div>
-                        <div className="flex items-start justify-between gap-2">
-                          {editingSummary ? (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                                Executive Summary
+                              </span>
+                              {isItemEdited('overview', 'summary') && <EditedBadge />}
+                            </div>
+                            <ItemEditActions
+                              isEditing={activeEditKey === 'overview:summary'}
+                              isEdited={isItemEdited('overview', 'summary')}
+                              canRevert={canRevertItem('overview', 'summary')}
+                              label="summary"
+                              onEdit={() => {
+                                setSummaryDraft(brief.overview.summary);
+                                setActiveEditKey('overview:summary');
+                              }}
+                              onSave={saveSummary}
+                              onCancel={cancelActiveEdit}
+                              onRevert={() => revertItem('overview', 'summary')}
+                            />
+                          </div>
+                          {activeEditKey === 'overview:summary' ? (
                             <textarea
-                              value={brief.overview.summary}
-                              onChange={(e) => updateSummary(e.target.value)}
+                              value={summaryDraft}
+                              onChange={(e) => setSummaryDraft(e.target.value)}
                               rows={3}
-                              className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2.5 text-sm text-[#172554] focus:outline-none"
+                              className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2.5 text-sm text-[#172554] focus:bg-white focus:outline-none"
                             />
                           ) : (
                             <p className="text-sm text-[#64748B] leading-relaxed">
                               {brief.overview.summary}
                             </p>
                           )}
-                          <button
-                            onClick={() => setEditingSummary((v) => !v)}
-                            className="shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-1.5 text-[#64748B] hover:text-[#172554]"
-                            title={editingSummary ? 'Save summary' : 'Edit summary'}
-                          >
-                            {editingSummary ? (
-                              <Check className="h-3.5 w-3.5 text-[#16A34A]" />
-                            ) : (
-                              <Pencil className="h-3.5 w-3.5" />
-                            )}
-                          </button>
                         </div>
                         <div>
                           <h4 className="text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-2">
@@ -1023,113 +1578,383 @@ export default function AnalysisWorkspace({
 
                   {activeTab === 'requirements' && (
                     <div className="space-y-3">
-                      {brief.requirements.map((req) => (
-                        <div
-                          key={req.id}
-                          className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2.5 shadow-sm"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-xs font-semibold text-[#64748B]">
-                                {req.id}
-                              </span>
-                              <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#64748B]">
-                                {req.category}
-                              </span>
-                            </div>
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                                req.evidenceStatus === 'confirmed'
-                                  ? 'border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A]'
-                                  : 'border-[#D99A32]/30 bg-[#D99A32]/10 text-[#D99A32]'
-                              }`}
-                            >
-                              <CheckCircle2 className="h-3 w-3" />
-                              {req.evidenceStatus}
-                            </span>
-                          </div>
-                          <p className="text-sm font-medium text-[#172554]">{req.description}</p>
-                          <button
-                            onClick={() => handleLocateQuote(req.supportingQuote)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs text-[#3978E8] hover:border-[#3978E8]/40 transition-colors text-left"
+                      {brief.requirements.map((req) => {
+                        const key = `requirement:${req.id}`;
+                        const isEditing = activeEditKey === key && reqDraft?.id === req.id;
+                        const isEdited = isItemEdited('requirement', req.id);
+                        return (
+                          <div
+                            key={req.id}
+                            className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2.5 shadow-sm"
                           >
-                            <Quote className="h-3 w-3 shrink-0" />
-                            <span>&ldquo;{req.supportingQuote}&rdquo;</span>
-                          </button>
-                        </div>
-                      ))}
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-xs font-semibold text-[#64748B]">
+                                  {req.id}
+                                </span>
+                                {isEditing && reqDraft ? (
+                                  <>
+                                    <select
+                                      value={reqDraft.category}
+                                      onChange={(e) =>
+                                        setReqDraft({
+                                          ...reqDraft,
+                                          category: e.target.value as RequirementCategory,
+                                        })
+                                      }
+                                      className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#172554] focus:border-[#3978E8] focus:outline-none"
+                                    >
+                                      {['functional', 'non_functional', 'business', 'design', 'technical', 'constraint'].map((c) => (
+                                        <option key={c} value={c}>
+                                          {c}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <select
+                                      value={reqDraft.evidenceStatus}
+                                      onChange={(e) =>
+                                        setReqDraft({
+                                          ...reqDraft,
+                                          evidenceStatus: e.target.value as EvidenceStatus,
+                                        })
+                                      }
+                                      className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#172554] focus:border-[#3978E8] focus:outline-none"
+                                    >
+                                      {['confirmed', 'inferred', 'unsupported', 'needs_review'].map((s) => (
+                                        <option key={s} value={s}>
+                                          {s}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#64748B]">
+                                      {req.category}
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                                        req.evidenceStatus === 'confirmed'
+                                          ? 'border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A]'
+                                          : 'border-[#D99A32]/30 bg-[#D99A32]/10 text-[#D99A32]'
+                                      }`}
+                                    >
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      {req.evidenceStatus}
+                                    </span>
+                                    {isEdited && <EditedBadge />}
+                                  </>
+                                )}
+                              </div>
+                              <ItemEditActions
+                                isEditing={isEditing}
+                                isEdited={isEdited}
+                                canRevert={canRevertItem('requirement', req.id)}
+                                label={req.id}
+                                onEdit={() => {
+                                  setReqDraft({ ...req });
+                                  setActiveEditKey(key);
+                                }}
+                                onSave={saveRequirement}
+                                onCancel={cancelActiveEdit}
+                                onRevert={() => revertItem('requirement', req.id)}
+                              />
+                            </div>
+                            {isEditing && reqDraft ? (
+                              <textarea
+                                value={reqDraft.description}
+                                onChange={(e) =>
+                                  setReqDraft({ ...reqDraft, description: e.target.value })
+                                }
+                                rows={2}
+                                className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2.5 text-sm text-[#172554] focus:bg-white focus:outline-none"
+                              />
+                            ) : (
+                              <p className="text-sm font-medium text-[#172554]">{req.description}</p>
+                            )}
+                            <button
+                              onClick={() => handleLocateQuote(req.supportingQuote)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs text-[#3978E8] hover:border-[#3978E8]/40 transition-colors text-left"
+                              title="Verbatim source quote (read-only)"
+                            >
+                              <Quote className="h-3 w-3 shrink-0" />
+                              <span>&ldquo;{req.supportingQuote}&rdquo;</span>
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
                   {activeTab === 'ambiguities' && (
                     <div className="space-y-3">
-                      {brief.ambiguities.map((amb) => (
-                        <div
-                          key={amb.id}
-                          className={`rounded-xl border p-4 space-y-2.5 shadow-sm ${
-                            amb.resolved
-                              ? 'border-[#16A34A]/30 bg-[#16A34A]/5'
-                              : 'border-[#E2E8F0] bg-white'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-semibold text-[#D99A32]">
-                              &ldquo;{amb.originalPhrase}&rdquo;
-                            </span>
-                            <button
-                              onClick={() => toggleAmbiguityResolved(amb.id)}
-                              className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#172554] hover:bg-white"
-                            >
-                              {amb.resolved ? 'Resolved ✓' : 'Mark Resolved'}
-                            </button>
+                      {brief.ambiguities.map((amb) => {
+                        const key = `ambiguity:${amb.id}`;
+                        const isEditing = activeEditKey === key && ambDraft?.id === amb.id;
+                        const isEdited = isItemEdited('ambiguity', amb.id);
+                        return (
+                          <div
+                            key={amb.id}
+                            className={`rounded-xl border p-4 space-y-2.5 shadow-sm ${
+                              amb.resolved
+                                ? 'border-[#16A34A]/30 bg-[#16A34A]/5'
+                                : 'border-[#E2E8F0] bg-white'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-xs text-[#64748B]">{amb.id}</span>
+                                <span className="text-sm font-semibold text-[#D99A32]">
+                                  &ldquo;{amb.originalPhrase}&rdquo;
+                                </span>
+                                {isEdited && <EditedBadge />}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  onClick={() => toggleAmbiguityResolved(amb.id)}
+                                  className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#172554] hover:bg-white"
+                                >
+                                  {amb.resolved ? 'Resolved ✓' : 'Mark Resolved'}
+                                </button>
+                                <ItemEditActions
+                                  isEditing={isEditing}
+                                  isEdited={isEdited}
+                                  canRevert={canRevertItem('ambiguity', amb.id)}
+                                  label={amb.id}
+                                  onEdit={() => {
+                                    setAmbDraft({
+                                      ...amb,
+                                      interpretationsText: amb.possibleInterpretations.join('\n'),
+                                    });
+                                    setActiveEditKey(key);
+                                  }}
+                                  onSave={saveAmbiguity}
+                                  onCancel={cancelActiveEdit}
+                                  onRevert={() => revertItem('ambiguity', amb.id)}
+                                />
+                              </div>
+                            </div>
+
+                            {isEditing && ambDraft ? (
+                              <div className="space-y-2">
+                                <div className="flex items-center gap-2">
+                                  <label className="text-[11px] font-semibold text-[#64748B]">
+                                    Priority
+                                  </label>
+                                  <select
+                                    value={ambDraft.priority}
+                                    onChange={(e) =>
+                                      setAmbDraft({
+                                        ...ambDraft,
+                                        priority: e.target.value as PriorityLevel,
+                                      })
+                                    }
+                                    className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-xs text-[#172554]"
+                                  >
+                                    {['critical', 'high', 'medium', 'low'].map((p) => (
+                                      <option key={p} value={p}>
+                                        {p}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <textarea
+                                  value={ambDraft.whyAmbiguous}
+                                  onChange={(e) =>
+                                    setAmbDraft({ ...ambDraft, whyAmbiguous: e.target.value })
+                                  }
+                                  rows={2}
+                                  placeholder="Why is this phrase ambiguous?"
+                                  className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:bg-white focus:outline-none"
+                                />
+                                <div>
+                                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                                    Possible Interpretations (one per line)
+                                  </label>
+                                  <textarea
+                                    value={ambDraft.interpretationsText}
+                                    onChange={(e) =>
+                                      setAmbDraft({
+                                        ...ambDraft,
+                                        interpretationsText: e.target.value,
+                                      })
+                                    }
+                                    rows={3}
+                                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                  />
+                                </div>
+                                <input
+                                  value={ambDraft.informationNeeded}
+                                  onChange={(e) =>
+                                    setAmbDraft({
+                                      ...ambDraft,
+                                      informationNeeded: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Information needed to clarify"
+                                  className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                />
+                                <input
+                                  value={ambDraft.resolutionNote ?? ''}
+                                  onChange={(e) =>
+                                    setAmbDraft({
+                                      ...ambDraft,
+                                      resolutionNote: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Resolution note (optional)"
+                                  className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                />
+                              </div>
+                            ) : (
+                              <>
+                                <p className="text-xs text-[#64748B]">{amb.whyAmbiguous}</p>
+                                <div>
+                                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                                    Possible Interpretations (Not Confirmed)
+                                  </span>
+                                  <ul className="mt-1 list-disc list-inside space-y-1 text-xs text-[#64748B]">
+                                    {amb.possibleInterpretations.map((interp) => (
+                                      <li key={interp}>{interp}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                                <p className="text-xs font-medium text-[#3978E8]">
+                                  Needed: {amb.informationNeeded}
+                                </p>
+                                {amb.resolutionNote && (
+                                  <p className="text-xs text-[#16A34A] font-medium">
+                                    Resolution note: {amb.resolutionNote}
+                                  </p>
+                                )}
+                              </>
+                            )}
                           </div>
-                          <p className="text-xs text-[#64748B]">{amb.whyAmbiguous}</p>
-                          <div>
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                              Possible Interpretations (Not Confirmed)
-                            </span>
-                            <ul className="mt-1 list-disc list-inside space-y-1 text-xs text-[#64748B]">
-                              {amb.possibleInterpretations.map((interp) => (
-                                <li key={interp}>{interp}</li>
-                              ))}
-                            </ul>
-                          </div>
-                          <p className="text-xs font-medium text-[#3978E8]">
-                            Needed: {amb.informationNeeded}
-                          </p>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
                   {activeTab === 'missing' && (
                     <div className="space-y-3">
-                      {brief.missingDecisions.map((m) => (
-                        <div
-                          key={m.id}
-                          className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2 shadow-sm"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <FileSearch className="h-4 w-4 text-[#3978E8]" />
-                              <span className="text-sm font-semibold text-[#172554]">
-                                {m.missingDecision}
-                              </span>
+                      {brief.missingDecisions.map((m) => {
+                        const key = `missing:${m.id}`;
+                        const isEditing = activeEditKey === key && missingDraft?.id === m.id;
+                        const isEdited = isItemEdited('missing', m.id);
+                        return (
+                          <div
+                            key={m.id}
+                            className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2 shadow-sm"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <FileSearch className="h-4 w-4 text-[#3978E8]" />
+                                {!isEditing && (
+                                  <span className="text-sm font-semibold text-[#172554]">
+                                    {m.missingDecision}
+                                  </span>
+                                )}
+                                <span className="rounded-full bg-[#3978E8]/10 border border-[#3978E8]/20 px-2 py-0.5 text-[11px] font-semibold uppercase text-[#3978E8]">
+                                  {isEditing && missingDraft ? missingDraft.priority : m.priority}
+                                </span>
+                                {isEdited && <EditedBadge />}
+                              </div>
+                              <ItemEditActions
+                                isEditing={isEditing}
+                                isEdited={isEdited}
+                                canRevert={canRevertItem('missing', m.id)}
+                                label={m.id}
+                                onEdit={() => {
+                                  setMissingDraft({ ...m });
+                                  setActiveEditKey(key);
+                                }}
+                                onSave={saveMissingDecision}
+                                onCancel={cancelActiveEdit}
+                                onRevert={() => revertItem('missing', m.id)}
+                              />
                             </div>
-                            <span className="rounded-full bg-[#3978E8]/10 border border-[#3978E8]/20 px-2 py-0.5 text-[11px] font-semibold uppercase text-[#3978E8]">
-                              {m.priority}
-                            </span>
+                            {isEditing && missingDraft ? (
+                              <div className="space-y-2">
+                                <div className="flex gap-2">
+                                  <input
+                                    value={missingDraft.missingDecision}
+                                    onChange={(e) =>
+                                      setMissingDraft({
+                                        ...missingDraft,
+                                        missingDecision: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Missing decision title"
+                                    className="flex-1 rounded-lg border border-[#3978E8] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-semibold text-[#172554] focus:bg-white focus:outline-none"
+                                  />
+                                  <select
+                                    value={missingDraft.priority}
+                                    onChange={(e) =>
+                                      setMissingDraft({
+                                        ...missingDraft,
+                                        priority: e.target.value as PriorityLevel,
+                                      })
+                                    }
+                                    className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-xs text-[#172554]"
+                                  >
+                                    {['critical', 'high', 'medium', 'low'].map((p) => (
+                                      <option key={p} value={p}>
+                                        {p}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <textarea
+                                  value={missingDraft.whyItMatters}
+                                  onChange={(e) =>
+                                    setMissingDraft({
+                                      ...missingDraft,
+                                      whyItMatters: e.target.value,
+                                    })
+                                  }
+                                  rows={2}
+                                  placeholder="Why it matters"
+                                  className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                />
+                                <textarea
+                                  value={missingDraft.impactIfUnresolved}
+                                  onChange={(e) =>
+                                    setMissingDraft({
+                                      ...missingDraft,
+                                      impactIfUnresolved: e.target.value,
+                                    })
+                                  }
+                                  rows={2}
+                                  placeholder="Impact if unresolved"
+                                  className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                />
+                                <input
+                                  value={missingDraft.recommendedQuestion}
+                                  onChange={(e) =>
+                                    setMissingDraft({
+                                      ...missingDraft,
+                                      recommendedQuestion: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Recommended clarification question"
+                                  className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                />
+                              </div>
+                            ) : (
+                              <>
+                                <p className="text-xs text-[#64748B]">{m.whyItMatters}</p>
+                                <p className="text-xs text-[#64748B]">
+                                  <strong className="text-[#172554]">Impact if unresolved:</strong>{' '}
+                                  {m.impactIfUnresolved}
+                                </p>
+                                <p className="text-xs text-[#3978E8] font-medium">
+                                  <strong>Suggested question:</strong> {m.recommendedQuestion}
+                                </p>
+                              </>
+                            )}
                           </div>
-                          <p className="text-xs text-[#64748B]">{m.whyItMatters}</p>
-                          <p className="text-xs text-[#64748B]">
-                            <strong className="text-[#172554]">Impact if unresolved:</strong>{' '}
-                            {m.impactIfUnresolved}
-                          </p>
-                          <p className="text-xs text-[#3978E8] font-medium">
-                            <strong>Suggested question:</strong> {m.recommendedQuestion}
-                          </p>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
@@ -1140,35 +1965,145 @@ export default function AnalysisWorkspace({
                           No contradictions detected.
                         </div>
                       ) : (
-                        brief.contradictions.map((c) => (
-                          <div
-                            key={c.id}
-                            className="rounded-xl border border-[#DC5555]/30 bg-white p-4 space-y-2.5 shadow-sm"
-                          >
-                            <div className="flex items-center gap-2 text-[#DC5555] font-semibold text-sm">
-                              <AlertTriangle className="h-4 w-4" />
-                              <span>
-                                {c.conflictingStatements[0]} vs. {c.conflictingStatements[1]}
-                              </span>
+                        brief.contradictions.map((c) => {
+                          const key = `contradiction:${c.id}`;
+                          const isEditing = activeEditKey === key && contraDraft?.id === c.id;
+                          const isEdited = isItemEdited('contradiction', c.id);
+                          return (
+                            <div
+                              key={c.id}
+                              className="rounded-xl border border-[#DC5555]/30 bg-white p-4 space-y-2.5 shadow-sm"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2 text-[#DC5555] font-semibold text-sm">
+                                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                                  {!isEditing && (
+                                    <span>
+                                      {c.conflictingStatements[0]} vs. {c.conflictingStatements[1]}
+                                    </span>
+                                  )}
+                                  <span className="rounded-full border border-[#DC5555]/25 bg-[#DC5555]/10 px-2 py-0.5 text-[10px] font-semibold uppercase">
+                                    {isEditing && contraDraft
+                                      ? contraDraft.severity.replace('_', ' ')
+                                      : c.severity.replace('_', ' ')}
+                                  </span>
+                                  {isEdited && <EditedBadge />}
+                                </div>
+                                <ItemEditActions
+                                  isEditing={isEditing}
+                                  isEdited={isEdited}
+                                  canRevert={canRevertItem('contradiction', c.id)}
+                                  label={c.id}
+                                  onEdit={() => {
+                                    setContraDraft({
+                                      ...c,
+                                      conflictingStatements: [
+                                        c.conflictingStatements[0],
+                                        c.conflictingStatements[1],
+                                      ],
+                                    });
+                                    setActiveEditKey(key);
+                                  }}
+                                  onSave={saveContradiction}
+                                  onCancel={cancelActiveEdit}
+                                  onRevert={() => revertItem('contradiction', c.id)}
+                                />
+                              </div>
+
+                              {isEditing && contraDraft ? (
+                                <div className="space-y-2">
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <input
+                                      value={contraDraft.conflictingStatements[0]}
+                                      onChange={(e) =>
+                                        setContraDraft({
+                                          ...contraDraft,
+                                          conflictingStatements: [
+                                            e.target.value,
+                                            contraDraft.conflictingStatements[1],
+                                          ],
+                                        })
+                                      }
+                                      placeholder="Statement A"
+                                      className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                    />
+                                    <input
+                                      value={contraDraft.conflictingStatements[1]}
+                                      onChange={(e) =>
+                                        setContraDraft({
+                                          ...contraDraft,
+                                          conflictingStatements: [
+                                            contraDraft.conflictingStatements[0],
+                                            e.target.value,
+                                          ],
+                                        })
+                                      }
+                                      placeholder="Statement B"
+                                      className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                    />
+                                  </div>
+                                  <select
+                                    value={contraDraft.severity}
+                                    onChange={(e) =>
+                                      setContraDraft({
+                                        ...contraDraft,
+                                        severity: e.target.value as ContradictionItem['severity'],
+                                      })
+                                    }
+                                    className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-xs text-[#172554]"
+                                  >
+                                    <option value="direct_conflict">direct_conflict</option>
+                                    <option value="potential_conflict">potential_conflict</option>
+                                  </select>
+                                  <textarea
+                                    value={contraDraft.whyConflict}
+                                    onChange={(e) =>
+                                      setContraDraft({
+                                        ...contraDraft,
+                                        whyConflict: e.target.value,
+                                      })
+                                    }
+                                    rows={2}
+                                    placeholder="Why they conflict"
+                                    className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:bg-white focus:outline-none"
+                                  />
+                                  <input
+                                    value={contraDraft.clarificationNeeded}
+                                    onChange={(e) =>
+                                      setContraDraft({
+                                        ...contraDraft,
+                                        clarificationNeeded: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Clarification needed"
+                                    className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  <p className="text-xs text-[#64748B]">{c.whyConflict}</p>
+                                  <p className="text-xs font-medium text-[#3978E8]">
+                                    Clarification needed: {c.clarificationNeeded}
+                                  </p>
+                                </>
+                              )}
+
+                              <div className="flex flex-wrap gap-2">
+                                {c.sourceQuotes.map((q) => (
+                                  <button
+                                    key={q}
+                                    onClick={() => handleLocateQuote(q)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-[#DC5555]/25 bg-[#DC5555]/5 px-2.5 py-1 text-xs text-[#DC5555] hover:border-[#DC5555]"
+                                    title="Verbatim source quote (read-only)"
+                                  >
+                                    <Quote className="h-3 w-3" />
+                                    &ldquo;{q}&rdquo;
+                                  </button>
+                                ))}
+                              </div>
                             </div>
-                            <p className="text-xs text-[#64748B]">{c.whyConflict}</p>
-                            <div className="flex flex-wrap gap-2">
-                              {c.sourceQuotes.map((q) => (
-                                <button
-                                  key={q}
-                                  onClick={() => handleLocateQuote(q)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#DC5555]/25 bg-[#DC5555]/5 px-2.5 py-1 text-xs text-[#DC5555] hover:border-[#DC5555]"
-                                >
-                                  <Quote className="h-3 w-3" />
-                                  &ldquo;{q}&rdquo;
-                                </button>
-                              ))}
-                            </div>
-                            <p className="text-xs font-medium text-[#3978E8]">
-                              Clarification needed: {c.clarificationNeeded}
-                            </p>
-                          </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   )}
@@ -1193,6 +2128,9 @@ export default function AnalysisWorkspace({
 
                           <div className="space-y-3">
                             {brief.dependencies.map((dep) => {
+                              const key = `dependency:${dep.id}`;
+                              const isEditing = activeEditKey === key && depDraft?.id === dep.id;
+                              const isEdited = isItemEdited('dependency', dep.id);
                               const badgeColor =
                                 dep.dependencyType === 'explicit'
                                   ? 'border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A]'
@@ -1204,22 +2142,118 @@ export default function AnalysisWorkspace({
                                   key={dep.id}
                                   className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2"
                                 >
-                                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-                                    <span className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#172554] shadow-sm">
-                                      {dep.sourceRequirement}
-                                    </span>
-                                    <div className="flex items-center gap-1.5 text-[#3978E8]">
-                                      <span className="hidden sm:inline-block h-px w-6 bg-[#3978E8]/50" />
-                                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${badgeColor}`}>
-                                        {dep.dependencyType.replace('_', ' ')}
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-mono text-[11px] font-semibold text-[#64748B]">
+                                        {dep.id}
                                       </span>
+                                      {isEdited && <EditedBadge />}
                                     </div>
-                                    <span className="inline-flex items-center rounded-lg border border-[#69B9AD]/40 bg-white px-2.5 py-1 text-xs font-semibold text-[#172554] shadow-sm">
-                                      {dep.dependentComponent}
-                                    </span>
+                                    <ItemEditActions
+                                      isEditing={isEditing}
+                                      isEdited={isEdited}
+                                      canRevert={canRevertItem('dependency', dep.id)}
+                                      label={dep.id}
+                                      onEdit={() => {
+                                        setDepDraft({ ...dep });
+                                        setActiveEditKey(key);
+                                      }}
+                                      onSave={saveDependency}
+                                      onCancel={cancelActiveEdit}
+                                      onRevert={() => revertItem('dependency', dep.id)}
+                                    />
                                   </div>
-                                  <p className="text-xs text-[#64748B]">{dep.rationale}</p>
+
+                                  {isEditing && depDraft ? (
+                                    <div className="space-y-2">
+                                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <input
+                                          value={depDraft.sourceRequirement}
+                                          onChange={(e) =>
+                                            setDepDraft({
+                                              ...depDraft,
+                                              sourceRequirement: e.target.value,
+                                            })
+                                          }
+                                          placeholder="Source requirement"
+                                          className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:outline-none"
+                                        />
+                                        <select
+                                          value={depDraft.dependencyType}
+                                          onChange={(e) =>
+                                            setDepDraft({
+                                              ...depDraft,
+                                              dependencyType: e.target.value as DependencyType,
+                                            })
+                                          }
+                                          className="rounded-lg border border-[#E2E8F0] bg-white px-2 py-1 text-xs text-[#172554]"
+                                        >
+                                          <option value="explicit">explicit</option>
+                                          <option value="potential">potential</option>
+                                          <option value="optional_recommendation">
+                                            optional_recommendation
+                                          </option>
+                                        </select>
+                                        <input
+                                          value={depDraft.dependentComponent}
+                                          onChange={(e) =>
+                                            setDepDraft({
+                                              ...depDraft,
+                                              dependentComponent: e.target.value,
+                                            })
+                                          }
+                                          placeholder="Dependent component"
+                                          className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:outline-none"
+                                        />
+                                      </div>
+                                      <textarea
+                                        value={depDraft.rationale}
+                                        onChange={(e) =>
+                                          setDepDraft({ ...depDraft, rationale: e.target.value })
+                                        }
+                                        rows={2}
+                                        placeholder="Rationale"
+                                        className="w-full rounded-lg border border-[#3978E8] bg-white p-2 text-xs text-[#172554] focus:outline-none"
+                                      />
+                                      <input
+                                        value={depDraft.unresolvedScopeDecision ?? ''}
+                                        onChange={(e) =>
+                                          setDepDraft({
+                                            ...depDraft,
+                                            unresolvedScopeDecision: e.target.value,
+                                          })
+                                        }
+                                        placeholder="Unresolved scope decision (optional)"
+                                        className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:outline-none"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <>
+                                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                                        <span className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#172554] shadow-sm">
+                                          {dep.sourceRequirement}
+                                        </span>
+                                        <div className="flex items-center gap-1.5 text-[#3978E8]">
+                                          <span className="hidden sm:inline-block h-px w-6 bg-[#3978E8]/50" />
+                                          <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                          <span
+                                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${badgeColor}`}
+                                          >
+                                            {dep.dependencyType.replace('_', ' ')}
+                                          </span>
+                                        </div>
+                                        <span className="inline-flex items-center rounded-lg border border-[#69B9AD]/40 bg-white px-2.5 py-1 text-xs font-semibold text-[#172554] shadow-sm">
+                                          {dep.dependentComponent}
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-[#64748B]">{dep.rationale}</p>
+                                      {dep.unresolvedScopeDecision && (
+                                        <p className="text-xs font-medium text-[#D99A32]">
+                                          Unresolved: {dep.unresolvedScopeDecision}
+                                        </p>
+                                      )}
+                                    </>
+                                  )}
                                 </div>
                               );
                             })}
@@ -1269,151 +2303,225 @@ export default function AnalysisWorkspace({
                         </div>
                       </div>
 
-                      {brief.deliverables.map((del) => (
-                        <div
-                          key={del.id}
-                          className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2.5 shadow-sm"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5">
-                              <input
-                                type="checkbox"
-                                checked={del.completed}
-                                onChange={() => toggleDeliverableComplete(del.id)}
-                                className="h-4 w-4 rounded border-[#E2E8F0] text-[#3978E8]"
-                              />
-                              {editingDeliverableId === del.id ? (
+                      {brief.deliverables.map((del) => {
+                        const key = `deliverable:${del.id}`;
+                        const isEditing = activeEditKey === key && delDraft?.id === del.id;
+                        const isEdited = isItemEdited('deliverable', del.id);
+                        return (
+                          <div
+                            key={del.id}
+                            className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2.5 shadow-sm"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2.5">
                                 <input
-                                  value={del.title}
-                                  onChange={(e) =>
-                                    updateDeliverable(del.id, e.target.value, del.description)
-                                  }
-                                  className="rounded-md border border-[#3978E8] bg-[#F8FAFC] px-2 py-0.5 text-sm font-semibold text-[#172554] focus:outline-none"
+                                  type="checkbox"
+                                  checked={del.completed}
+                                  onChange={() => toggleDeliverableComplete(del.id)}
+                                  className="h-4 w-4 rounded border-[#E2E8F0] text-[#3978E8]"
                                 />
-                              ) : (
-                                <span
-                                  className={`text-sm font-semibold ${
-                                    del.completed
-                                      ? 'line-through text-[#94A3B8]'
-                                      : 'text-[#172554]'
+                                {isEditing && delDraft ? (
+                                  <>
+                                    <input
+                                      value={delDraft.title}
+                                      onChange={(e) =>
+                                        setDelDraft({ ...delDraft, title: e.target.value })
+                                      }
+                                      className="rounded-md border border-[#3978E8] bg-[#F8FAFC] px-2 py-0.5 text-sm font-semibold text-[#172554] focus:bg-white focus:outline-none"
+                                    />
+                                    <select
+                                      value={delDraft.classification}
+                                      onChange={(e) =>
+                                        setDelDraft({
+                                          ...delDraft,
+                                          classification: e.target
+                                            .value as DeliverableClassification,
+                                        })
+                                      }
+                                      className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] text-[#172554]"
+                                    >
+                                      <option value="confirmed">confirmed</option>
+                                      <option value="proposed">proposed</option>
+                                      <option value="unresolved">unresolved</option>
+                                    </select>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span
+                                      className={`text-sm font-semibold ${
+                                        del.completed
+                                          ? 'line-through text-[#94A3B8]'
+                                          : 'text-[#172554]'
+                                      }`}
+                                    >
+                                      {del.title}
+                                    </span>
+                                    <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#64748B]">
+                                      {del.classification}
+                                    </span>
+                                    {isEdited && <EditedBadge />}
+                                  </>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  onClick={() => toggleDeliverableApproval(del.id, 'approved')}
+                                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium border ${
+                                    del.approvalState === 'approved'
+                                      ? 'border-[#16A34A] bg-[#16A34A]/10 text-[#16A34A]'
+                                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#172554]'
                                   }`}
                                 >
-                                  {del.title}
-                                </span>
-                              )}
-                              <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#64748B]">
-                                {del.classification}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                onClick={() => toggleDeliverableApproval(del.id, 'approved')}
-                                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium border ${
-                                  del.approvalState === 'approved'
-                                    ? 'border-[#16A34A] bg-[#16A34A]/10 text-[#16A34A]'
-                                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#172554]'
-                                }`}
-                              >
-                                <CheckCircle2 className="h-3 w-3" />
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => toggleDeliverableApproval(del.id, 'rejected')}
-                                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium border ${
-                                  del.approvalState === 'rejected'
-                                    ? 'border-[#DC5555] bg-[#DC5555]/10 text-[#DC5555]'
-                                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#172554]'
-                                }`}
-                              >
-                                <XCircle className="h-3 w-3" />
-                                Reject
-                              </button>
-                              <button
-                                onClick={() =>
-                                  setEditingDeliverableId(
-                                    editingDeliverableId === del.id ? null : del.id
-                                  )
-                                }
-                                className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-1.5 text-[#64748B] hover:text-[#172554]"
-                                title="Edit deliverable"
-                              >
-                                {editingDeliverableId === del.id ? (
-                                  <Check className="h-3 w-3 text-[#16A34A]" />
-                                ) : (
-                                  <Pencil className="h-3 w-3" />
-                                )}
-                              </button>
-                              <button
-                                onClick={() => removeDeliverable(del.id)}
-                                className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-1.5 text-[#64748B] hover:text-[#DC5555]"
-                                title="Remove deliverable"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {editingDeliverableId === del.id ? (
-                            <textarea
-                              value={del.description}
-                              onChange={(e) =>
-                                updateDeliverable(del.id, del.title, e.target.value)
-                              }
-                              rows={2}
-                              className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:outline-none"
-                            />
-                          ) : (
-                            <p className="text-xs text-[#64748B]">{del.description}</p>
-                          )}
-
-                          <div className="pt-1 space-y-1.5">
-                            <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                              <ListChecks className="h-3.5 w-3.5" />
-                              Acceptance Criteria
-                            </div>
-                            {del.acceptanceCriteria.map((ac) => (
-                              <div
-                                key={ac.id}
-                                className="flex items-center justify-between gap-2 pl-4 text-xs text-[#172554]"
-                              >
-                                <span>
-                                  • {ac.criterion}{' '}
-                                  {ac.isProposed && (
-                                    <span className="text-[#D99A32] font-medium">(Proposed)</span>
-                                  )}
-                                </span>
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Approve
+                                </button>
                                 <button
-                                  onClick={() => removeAcceptanceCriterion(del.id, ac.id)}
-                                  className="text-[#94A3B8] hover:text-[#DC5555] shrink-0"
-                                  title="Remove criterion"
+                                  onClick={() => toggleDeliverableApproval(del.id, 'rejected')}
+                                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium border ${
+                                    del.approvalState === 'rejected'
+                                      ? 'border-[#DC5555] bg-[#DC5555]/10 text-[#DC5555]'
+                                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#172554]'
+                                  }`}
+                                >
+                                  <XCircle className="h-3 w-3" />
+                                  Reject
+                                </button>
+                                <ItemEditActions
+                                  isEditing={isEditing}
+                                  isEdited={isEdited}
+                                  canRevert={canRevertItem('deliverable', del.id)}
+                                  label={del.id}
+                                  onEdit={() => {
+                                    setDelDraft(structuredClone(del));
+                                    setActiveEditKey(key);
+                                  }}
+                                  onSave={saveDeliverable}
+                                  onCancel={cancelActiveEdit}
+                                  onRevert={() => revertItem('deliverable', del.id)}
+                                />
+                                <button
+                                  onClick={() => removeDeliverable(del.id)}
+                                  className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-1 text-[#64748B] hover:text-[#DC5555]"
+                                  title="Remove deliverable"
                                 >
                                   <Trash2 className="h-3 w-3" />
                                 </button>
                               </div>
-                            ))}
-                            <div className="flex gap-2 pl-4 pt-1">
-                              <input
-                                value={newCriterionDrafts[del.id] ?? ''}
+                            </div>
+
+                            {isEditing && delDraft ? (
+                              <textarea
+                                value={delDraft.description}
                                 onChange={(e) =>
-                                  setNewCriterionDrafts((prev) => ({
-                                    ...prev,
-                                    [del.id]: e.target.value,
-                                  }))
+                                  setDelDraft({ ...delDraft, description: e.target.value })
                                 }
-                                placeholder="Add acceptance criterion..."
-                                className="flex-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs text-[#172554] placeholder:text-[#94A3B8] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                rows={2}
+                                className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:bg-white focus:outline-none"
                               />
-                              <button
-                                onClick={() => addAcceptanceCriterion(del.id)}
-                                className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#3978E8] hover:bg-white"
-                              >
-                                + Add
-                              </button>
+                            ) : (
+                              <p className="text-xs text-[#64748B]">{del.description}</p>
+                            )}
+
+                            <div className="pt-1 space-y-1.5">
+                              <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                                <ListChecks className="h-3.5 w-3.5" />
+                                Acceptance Criteria
+                              </div>
+                              {del.acceptanceCriteria.map((ac) => {
+                                const isAcEditing =
+                                  editingCriterion?.delId === del.id &&
+                                  editingCriterion?.acId === ac.id;
+                                return (
+                                  <div
+                                    key={ac.id}
+                                    className="flex items-center justify-between gap-2 pl-4 text-xs text-[#172554]"
+                                  >
+                                    {isAcEditing ? (
+                                      <div className="flex flex-1 gap-1.5">
+                                        <input
+                                          value={editingCriterion.text}
+                                          onChange={(e) =>
+                                            setEditingCriterion({
+                                              ...editingCriterion,
+                                              text: e.target.value,
+                                            })
+                                          }
+                                          className="flex-1 rounded-md border border-[#3978E8] bg-[#F8FAFC] px-2 py-0.5 text-xs focus:bg-white focus:outline-none"
+                                        />
+                                        <button
+                                          onClick={saveCriterion}
+                                          className="rounded-md bg-[#16A34A]/15 px-2 py-0.5 text-[11px] font-semibold text-[#16A34A]"
+                                        >
+                                          Save
+                                        </button>
+                                        <button
+                                          onClick={() => setEditingCriterion(null)}
+                                          className="rounded-md border border-[#E2E8F0] px-2 py-0.5 text-[11px] text-[#64748B]"
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <span>
+                                          • {ac.criterion}{' '}
+                                          {ac.isProposed && (
+                                            <span className="text-[#D99A32] font-medium">
+                                              (Proposed)
+                                            </span>
+                                          )}
+                                        </span>
+                                        <div className="inline-flex items-center gap-1 shrink-0">
+                                          <button
+                                            onClick={() =>
+                                              setEditingCriterion({
+                                                delId: del.id,
+                                                acId: ac.id,
+                                                text: ac.criterion,
+                                              })
+                                            }
+                                            className="text-[#94A3B8] hover:text-[#3978E8]"
+                                            title="Edit criterion"
+                                          >
+                                            <Pencil className="h-3 w-3" />
+                                          </button>
+                                          <button
+                                            onClick={() => removeAcceptanceCriterion(del.id, ac.id)}
+                                            className="text-[#94A3B8] hover:text-[#DC5555]"
+                                            title="Remove criterion"
+                                          >
+                                            <Trash2 className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                              <div className="flex gap-2 pl-4 pt-1">
+                                <input
+                                  value={newCriterionDrafts[del.id] ?? ''}
+                                  onChange={(e) =>
+                                    setNewCriterionDrafts((prev) => ({
+                                      ...prev,
+                                      [del.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Add acceptance criterion..."
+                                  className="flex-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs text-[#172554] placeholder:text-[#94A3B8] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                />
+                                <button
+                                  onClick={() => addAcceptanceCriterion(del.id)}
+                                  className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#3978E8] hover:bg-white"
+                                >
+                                  + Add
+                                </button>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
@@ -1444,63 +2552,142 @@ export default function AnalysisWorkspace({
                         </div>
                       </div>
 
-                      {brief.clientQuestions.map((q) => (
-                        <div
-                          key={q.id}
-                          className={`rounded-xl border p-4 space-y-2 shadow-sm ${
-                            q.answered
-                              ? 'border-[#16A34A]/30 bg-[#16A34A]/5'
-                              : 'border-[#E2E8F0] bg-white'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3978E8]">
-                              <HelpCircle className="h-3.5 w-3.5" />
-                              {q.priority.replace('_', ' ')} · {q.relatedTopic}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                onClick={() => toggleQuestionAnswered(q.id)}
-                                className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#172554]"
-                              >
-                                {q.answered ? 'Answered ✓' : 'Mark Answered'}
-                              </button>
-                              <button
-                                onClick={() =>
-                                  setEditingQuestionId(editingQuestionId === q.id ? null : q.id)
-                                }
-                                className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#172554]"
-                              >
-                                {editingQuestionId === q.id ? 'Done' : 'Edit'}
-                              </button>
-                              <button
-                                onClick={() => handleCopy(q.question, q.id)}
-                                className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#172554]"
-                              >
-                                {copiedKey === q.id ? 'Copied' : 'Copy'}
-                              </button>
-                              <button
-                                onClick={() => removeQuestion(q.id)}
-                                className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-1 text-[#64748B] hover:text-[#DC5555]"
-                                title="Remove question"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
+                      {brief.clientQuestions.map((q) => {
+                        const key = `question:${q.id}`;
+                        const isEditing = activeEditKey === key && questionDraft?.id === q.id;
+                        const isEdited = isItemEdited('question', q.id);
+                        return (
+                          <div
+                            key={q.id}
+                            className={`rounded-xl border p-4 space-y-2 shadow-sm ${
+                              q.answered
+                                ? 'border-[#16A34A]/30 bg-[#16A34A]/5'
+                                : 'border-[#E2E8F0] bg-white'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3978E8]">
+                                  <HelpCircle className="h-3.5 w-3.5" />
+                                  {q.priority.replace('_', ' ')} · {q.relatedTopic}
+                                </span>
+                                {isEdited && <EditedBadge />}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  onClick={() => toggleQuestionAnswered(q.id)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#172554]"
+                                >
+                                  {q.answered ? 'Answered ✓' : 'Mark Answered'}
+                                </button>
+                                <ItemEditActions
+                                  isEditing={isEditing}
+                                  isEdited={isEdited}
+                                  canRevert={canRevertItem('question', q.id)}
+                                  label={q.id}
+                                  onEdit={() => {
+                                    setQuestionDraft({ ...q });
+                                    setActiveEditKey(key);
+                                  }}
+                                  onSave={saveQuestion}
+                                  onCancel={cancelActiveEdit}
+                                  onRevert={() => revertItem('question', q.id)}
+                                />
+                                <button
+                                  onClick={() => handleCopy(q.question, q.id, 'Copied question')}
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#172554]"
+                                >
+                                  {copiedKey === q.id ? 'Copied' : 'Copy'}
+                                </button>
+                                <button
+                                  onClick={() => removeQuestion(q.id)}
+                                  className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-1 text-[#64748B] hover:text-[#DC5555]"
+                                  title="Remove question"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
                             </div>
+                            {isEditing && questionDraft ? (
+                              <div className="space-y-2">
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                  <select
+                                    value={questionDraft.priority}
+                                    onChange={(e) =>
+                                      setQuestionDraft({
+                                        ...questionDraft,
+                                        priority: e.target.value as QuestionPriority,
+                                      })
+                                    }
+                                    className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-xs text-[#172554]"
+                                  >
+                                    <option value="critical_blocker">critical_blocker</option>
+                                    <option value="important_scope">important_scope</option>
+                                    <option value="timeline_budget">timeline_budget</option>
+                                    <option value="optional_enhancement">
+                                      optional_enhancement
+                                    </option>
+                                  </select>
+                                  <input
+                                    value={questionDraft.relatedTopic}
+                                    onChange={(e) =>
+                                      setQuestionDraft({
+                                        ...questionDraft,
+                                        relatedTopic: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Related topic"
+                                    className="flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                  />
+                                </div>
+                                <textarea
+                                  value={questionDraft.question}
+                                  onChange={(e) =>
+                                    setQuestionDraft({
+                                      ...questionDraft,
+                                      question: e.target.value,
+                                    })
+                                  }
+                                  rows={2}
+                                  className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2 text-sm text-[#172554] focus:bg-white focus:outline-none"
+                                />
+                                <input
+                                  value={questionDraft.rationale}
+                                  onChange={(e) =>
+                                    setQuestionDraft({
+                                      ...questionDraft,
+                                      rationale: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Why ask this question?"
+                                  className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                />
+                                <input
+                                  value={questionDraft.clientAnswer ?? ''}
+                                  onChange={(e) =>
+                                    setQuestionDraft({
+                                      ...questionDraft,
+                                      clientAnswer: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Record client answer (optional)"
+                                  className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                />
+                              </div>
+                            ) : (
+                              <>
+                                <p className="text-sm font-medium text-[#172554]">{q.question}</p>
+                                <p className="text-xs text-[#64748B]">{q.rationale}</p>
+                                {q.clientAnswer && (
+                                  <p className="text-xs font-medium text-[#16A34A]">
+                                    Client answer: {q.clientAnswer}
+                                  </p>
+                                )}
+                              </>
+                            )}
                           </div>
-                          {editingQuestionId === q.id ? (
-                            <textarea
-                              value={q.question}
-                              onChange={(e) => updateQuestionText(q.id, e.target.value)}
-                              rows={2}
-                              className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2 text-sm text-[#172554] focus:outline-none"
-                            />
-                          ) : (
-                            <p className="text-sm font-medium text-[#172554]">{q.question}</p>
-                          )}
-                          <p className="text-xs text-[#64748B]">{q.rationale}</p>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
@@ -1662,6 +2849,7 @@ export default function AnalysisWorkspace({
           )}
         </section>
       </div>
+      <ToastNotification message={toastMessage} />
     </div>
   );
 }
