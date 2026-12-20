@@ -59,6 +59,7 @@ import { apiUrl } from '../lib/api.js';
 interface AnalysisWorkspaceProps {
   initialBrief: ProjectBrief | null;
   backendHealthy: boolean | null;
+  backendWaking?: boolean;
   onBackToLanding: () => void;
 }
 
@@ -118,6 +119,7 @@ function createInitialStageStatuses(): Record<number, PipelineStageStatus> {
 export default function AnalysisWorkspace({
   initialBrief,
   backendHealthy,
+  backendWaking = false,
   onBackToLanding,
 }: AnalysisWorkspaceProps) {
   const [requestText, setRequestText] = useState<string>(
@@ -433,6 +435,18 @@ export default function AnalysisWorkspace({
         return;
       }
 
+      if (response.status === 429) {
+        throw new Error(
+          'Rate limit reached. Please wait about a minute before submitting another analysis.'
+        );
+      }
+
+      if (response.status === 503) {
+        throw new Error(
+          'The analysis server is temporarily unavailable or still waking up. Please retry in a few seconds.'
+        );
+      }
+
       if (!response.ok) {
         const errBody = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(errBody.error || `Analysis failed (HTTP ${response.status})`);
@@ -480,9 +494,12 @@ export default function AnalysisWorkspace({
         showToast('Analysis complete — ready to edit and export');
       }
     } catch (err: unknown) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to reach analysis service.'
-      );
+      const raw = err instanceof Error ? err.message : 'Unable to reach analysis service.';
+      const friendly =
+        raw.toLowerCase().includes('failed to fetch') || raw.toLowerCase().includes('networkerror')
+          ? 'Could not reach the analysis server. On free hosting (Render), the server can take up to 50 seconds to wake up—please wait a moment and click Retry.'
+          : raw;
+      setErrorMessage(friendly);
     } finally {
       setIsAnalyzing(false);
     }
@@ -954,12 +971,20 @@ export default function AnalysisWorkspace({
         body: JSON.stringify({ brief, question }),
       });
       if (!res.ok) {
+        if (res.status === 429) {
+          throw new Error('Rate limit reached. Please wait a minute and try again.');
+        }
         const err = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error || `Request failed (HTTP ${res.status})`);
       }
       setAskResponse((await res.json()) as AskBriefReadyResponse);
     } catch (err: unknown) {
-      setAskError(err instanceof Error ? err.message : 'Unable to query Ask BriefReady');
+      const raw = err instanceof Error ? err.message : 'Unable to query Ask BriefReady';
+      setAskError(
+        raw.toLowerCase().includes('failed to fetch')
+          ? 'Could not reach the server. It may be waking up—please retry in a moment.'
+          : raw
+      );
     } finally {
       setAskLoading(false);
     }
@@ -982,12 +1007,20 @@ export default function AnalysisWorkspace({
         }),
       });
       if (!res.ok) {
+        if (res.status === 429) {
+          throw new Error('Rate limit reached. Please wait a minute and try again.');
+        }
         const err = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error || `Comparison failed (HTTP ${res.status})`);
       }
       setCompareResult((await res.json()) as ScopeComparisonResult);
     } catch (err: unknown) {
-      setCompareError(err instanceof Error ? err.message : 'Scope comparison failed');
+      const raw = err instanceof Error ? err.message : 'Scope comparison failed';
+      setCompareError(
+        raw.toLowerCase().includes('failed to fetch')
+          ? 'Could not reach the server. It may be waking up—please retry in a moment.'
+          : raw
+      );
     } finally {
       setCompareLoading(false);
     }
@@ -1063,7 +1096,7 @@ export default function AnalysisWorkspace({
     <div className="min-h-screen bg-[#F8FAFC] text-[#172554] flex flex-col selection:bg-[#3978E8]/15">
       {/* Top Workspace Header */}
       <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-xl px-4 sm:px-6 py-3">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-3">
             <motion.button
               whileHover={{ scale: 1.02 }}
@@ -1088,25 +1121,36 @@ export default function AnalysisWorkspace({
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
                 backendHealthy
                   ? 'border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A]'
+                  : backendWaking
+                  ? 'border-[#D99A32]/30 bg-[#D99A32]/10 text-[#D99A32]'
                   : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  backendHealthy ? 'bg-[#16A34A]' : 'bg-[#64748B]'
+                  backendHealthy
+                    ? 'bg-[#16A34A]'
+                    : backendWaking
+                    ? 'bg-[#D99A32] animate-pulse'
+                    : 'bg-[#64748B]'
                 }`}
               />
-              {backendHealthy ? 'API Connected' : 'API Offline / Preview'}
+              {backendHealthy
+                ? 'API Connected'
+                : backendWaking
+                ? 'Waking Server...'
+                : 'API Offline / Preview'}
             </span>
 
             {brief && (
               <>
                 <button
                   onClick={handleExportJson}
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#172554] hover:bg-[#F8FAFC] transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#172554] hover:bg-[#F8FAFC] transition-colors"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Export JSON
+                  <span className="hidden sm:inline">Export JSON</span>
+                  <span className="sm:hidden">JSON</span>
                 </button>
                 <button
                   onClick={() =>
@@ -1136,8 +1180,21 @@ export default function AnalysisWorkspace({
         </div>
       </header>
 
+      {/* Friendly Wake-Up / Cold-Start Banner */}
+      {backendWaking && !backendHealthy && (
+        <div className="border-b border-[#D99A32]/30 bg-[#D99A32]/10 px-4 sm:px-6 py-2.5 text-xs text-[#172554]">
+          <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <Info className="h-4 w-4 text-[#D99A32] shrink-0" />
+              The analysis server is waking up from sleep (free Render hosting can take up to ~50
+              seconds). You can click <strong>Load Example Analysis</strong> to explore right away.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Split-Screen Content */}
-      <div className="mx-auto w-full max-w-[1600px] flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0">
+      <div className="mx-auto w-full max-w-[1600px] flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 overflow-x-hidden">
         {/* Left Panel: Original Request Editor (Read-Only when Brief is Loaded) */}
         <section className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] p-5 sm:p-6 flex flex-col gap-4 bg-white">
           <div className="flex items-start justify-between gap-2">

@@ -124,10 +124,19 @@ export class GeminiLlmClient implements LlmClient {
       currentPrompt = `${prompt}\n\nPREVIOUS OUTPUT FAILED VALIDATION (${stageName}): ${lastError}\nReturn ONLY valid JSON matching the required schema.`;
     }
 
-    throw new AppError(
-      502,
-      `Stage "${stageName}" failed structured JSON validation after retries: ${lastError}`,
-      'LLM_VALIDATION_FAILED'
-    );
+    const friendlyError = (() => {
+      if (lastError.includes('429') || lastError.includes('RESOURCE_EXHAUSTED')) {
+        return `AI rate limit reached while running "${stageName}". Please wait a minute and retry.`;
+      }
+      if (lastError.toLowerCase().includes('timed out')) {
+        return `Stage "${stageName}" timed out waiting for the AI model. Please retry in a moment.`;
+      }
+      if (lastError.includes('503') || lastError.includes('UNAVAILABLE')) {
+        return `The AI model is temporarily busy while running "${stageName}". Please retry in a few seconds.`;
+      }
+      return `Stage "${stageName}" could not return valid structured output after retries. Please retry.`;
+    })();
+
+    throw new AppError(502, friendlyError, 'LLM_VALIDATION_FAILED');
   }
 }
