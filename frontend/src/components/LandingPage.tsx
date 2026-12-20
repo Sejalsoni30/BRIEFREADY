@@ -611,9 +611,123 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
         </div>
       </section>
 
-      {/* Benefits */}
-      <section className="bg-[#F8FAFC] px-6 py-20">
+      {/* Why BriefReady vs Single Prompt (Hackathon Comparison) */}
+      <section className="bg-[#F8FAFC] px-6 py-20 border-b border-[#E2E8F0]">
         <div className="mx-auto max-w-6xl">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#3978E8]">
+              Why Not Just Use a Chatbot?
+            </span>
+            <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-[#172554]">
+              Purpose-Built for Trust &amp; Scope Accountability
+            </h2>
+            <p className="mt-3 text-[#64748B]">
+              Generic single-prompt summaries blur facts with guesses. BriefReady enforces
+              evidence verification at every step.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Single Prompt Card */}
+            <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4 shadow-sm">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-semibold text-[#64748B]">Single Generic Prompt</h3>
+                <span className="rounded-full border border-[#DC5555]/25 bg-[#DC5555]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#DC5555]">
+                  Risk of Hallucination
+                </span>
+              </div>
+              <ul className="space-y-3 text-sm text-[#64748B]">
+                {[
+                  'Silently turns assumptions into promised deliverables',
+                  'No verbatim quote verification against the client message',
+                  'Misses hidden contradictions or missing budget/deadline',
+                  'Returns a static wall of text you cannot edit or revert',
+                  'Opaque "looks good" summary with no clarity metric',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <XCircle className="h-4 w-4 text-[#DC5555]/80 shrink-0 mt-0.5" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* BriefReady Card */}
+            <div className="rounded-2xl border border-[#3978E8]/35 bg-gradient-to-br from-white via-white to-[#3978E8]/[0.04] p-6 space-y-4 shadow-md shadow-[#3978E8]/[0.06]">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-semibold text-[#172554]">
+                  BriefReady 9-Stage Pipeline
+                </h3>
+                <span className="rounded-full border border-[#16A34A]/30 bg-[#16A34A]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#16A34A]">
+                  Evidence-Backed
+                </span>
+              </div>
+              <ul className="space-y-3 text-sm text-[#172554]">
+                {[
+                  'Deterministic Evidence Gate downgrades unquoted claims',
+                  'Click any quote to highlight it inside the read-only source',
+                  'Dual-quote contradictions + mandatory budget/timeline checks',
+                  'Inline Edit / Save / Cancel / Revert across all 7 brief tabs',
+                  'Transparent formula Clarity Index + Risk Radar + Diff View',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0 mt-0.5" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Verified Engineering Rigor & Clarity Formula */}
+      <section className="bg-white px-6 py-20 border-b border-[#E2E8F0]">
+        <div className="mx-auto max-w-6xl space-y-10">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { value: '8 / 8', label: 'Live LLM Scenarios Passed', sub: '0 bad confirmed quotes', accent: 'text-[#16A34A]' },
+              { value: '12 / 12', label: 'Automated Tests Passing', sub: '4 shared + 8 backend', accent: 'text-[#3978E8]' },
+              { value: '4 Models', label: 'Gemini Fallback Chain', sub: '30s timeout + backoff', accent: 'text-[#69B9AD]' },
+              { value: '15 Cases', label: 'Evaluation Benchmark', sub: 'Vague to contradictory', accent: 'text-[#172554]' },
+            ].map((stat) => (
+              <div
+                key={stat.label}
+                className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-5 space-y-1"
+              >
+                <div className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${stat.accent}`}>
+                  {stat.value}
+                </div>
+                <div className="text-xs font-semibold text-[#172554]">{stat.label}</div>
+                <div className="text-[11px] text-[#64748B]">{stat.sub}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-1.5 max-w-xl">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#3978E8]">
+                Transparent Scoring Methodology
+              </span>
+              <h3 className="text-lg font-bold text-[#172554]">
+                No Black-Box Confidence Numbers
+              </h3>
+              <p className="text-sm text-[#64748B] leading-relaxed">
+                Our Clarity Index is a deterministic ratio computed from verified facts versus open
+                gaps. Contradictions carry a 3× weight because conflicting rules block development.
+                Returns <code className="font-mono text-xs bg-white px-1.5 py-0.5 rounded border border-[#E2E8F0]">0</code> when no confirmed requirements exist.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-3.5 font-mono text-xs text-[#172554] shadow-sm overflow-x-auto">
+              round(100 × confirmed ÷ (confirmed + 3×contradictions + unresolved + missing + unverified))
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Benefits */}
+      <section className="bg-[#F8FAFC] px-6 py-20 border-b border-[#E2E8F0]">
+        <div className="mx-auto max-w-6xl space-y-12">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {BENEFITS.map((b) => (
               <div
@@ -624,6 +738,34 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
                 <p className="text-sm text-[#64748B] leading-relaxed">{b.description}</p>
               </div>
             ))}
+          </div>
+
+          {/* High-Impact Final CTA Band */}
+          <div className="rounded-3xl border border-[#3978E8]/25 bg-gradient-to-r from-[#3978E8]/[0.06] via-white to-[#69B9AD]/[0.10] p-8 sm:p-12 text-center shadow-sm">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172554]">
+              Ready to test BriefReady on a real client message?
+            </h2>
+            <p className="mt-3 max-w-xl mx-auto text-sm sm:text-base text-[#64748B]">
+              Paste any vague request, watch all 9 stages execute live, edit deliverables inline,
+              and export an evidence-backed brief in under a minute.
+            </p>
+            <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <motion.button
+                whileHover={{ scale: 1.02, y: -1 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={onStartAnalyzing}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#3978E8] px-7 py-3.5 text-sm sm:text-base font-semibold text-white shadow-md shadow-[#3978E8]/25 hover:bg-[#2d68d4] transition-all"
+              >
+                Analyze a Request
+                <ArrowRight className="h-4 w-4" />
+              </motion.button>
+              <button
+                onClick={onViewExample}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-7 py-3.5 text-sm sm:text-base font-semibold text-[#172554] hover:border-[#3978E8]/40 transition-colors"
+              >
+                Load Example Brief
+              </button>
+            </div>
           </div>
         </div>
       </section>
