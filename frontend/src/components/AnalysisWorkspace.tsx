@@ -1310,6 +1310,11 @@ export default function AnalysisWorkspace({
                   return (
                     <div
                       key={stage.number}
+                      title={
+                        stage.number === 9 && st === 'needs_review'
+                          ? 'The Evidence Gate flagged items it could not verify against the original request. Please review them.'
+                          : stageStatuses[stage.number]?.message
+                      }
                       className={`rounded-xl border p-2.5 space-y-1 ${badgeStyle}`}
                     >
                       <div className="flex items-center justify-between gap-1 text-xs font-semibold">
@@ -1326,6 +1331,37 @@ export default function AnalysisWorkspace({
                   );
                 })}
               </div>
+              {stageStatuses[9]?.status === 'needs_review' && (
+                <div className="rounded-xl border border-[#D99A32]/35 bg-[#D99A32]/10 p-3 space-y-1.5 text-xs text-[#172554]">
+                  <p className="font-semibold flex items-center gap-1.5 text-[#D99A32]">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    The Evidence Gate flagged items it could not verify against the original
+                    request. Please review them.
+                  </p>
+                  {brief && brief.validationReport.issues.length > 0 && (
+                    <ul className="list-disc list-inside space-y-0.5 text-[#64748B]">
+                      {brief.validationReport.issues.map((iss, idx) => (
+                        <li key={`gate-${iss.itemId ?? 'issue'}-${idx}`}>
+                          <strong className="text-[#172554]">
+                            {iss.itemId ? `${iss.itemId} (${iss.stage})` : iss.stage}:
+                          </strong>{' '}
+                          {iss.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {brief && brief.contradictions.length > 0 && (
+                    <ul className="list-disc list-inside space-y-0.5 text-[#64748B]">
+                      {brief.contradictions.map((c) => (
+                        <li key={`gate-con-${c.id}`}>
+                          <strong className="text-[#172554]">{c.id} (Contradiction):</strong>{' '}
+                          {c.conflictingStatements[0]} vs. {c.conflictingStatements[1]}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               {errorMessage && !isAnalyzing && (
                 <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
                   <span className="text-xs text-[#DC5555] font-medium">{errorMessage}</span>
@@ -1528,6 +1564,12 @@ export default function AnalysisWorkspace({
                               : 'All Quotes Verified'}
                           </span>
                         </div>
+                        {brief.validationReport.needsReview && (
+                          <p className="text-xs font-medium text-[#172554]">
+                            The Evidence Gate flagged items it could not verify against the
+                            original request. Please review them.
+                          </p>
+                        )}
                         <p className="text-xs text-[#64748B]">
                           {brief.requirements.filter((r) => r.quoteVerified).length} of{' '}
                           {brief.requirements.length} extracted requirement(s) verified verbatim
@@ -1540,7 +1582,9 @@ export default function AnalysisWorkspace({
                           <ul className="list-disc list-inside space-y-1 text-xs text-[#64748B] pt-1">
                             {brief.validationReport.issues.map((iss, idx) => (
                               <li key={`${iss.itemId ?? 'issue'}-${idx}`}>
-                                <strong className="text-[#172554]">{iss.stage}:</strong>{' '}
+                                <strong className="text-[#172554]">
+                                  {iss.itemId ? `${iss.itemId} (${iss.stage})` : iss.stage}:
+                                </strong>{' '}
                                 {iss.message}
                               </li>
                             ))}
