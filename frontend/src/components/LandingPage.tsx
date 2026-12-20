@@ -137,10 +137,48 @@ const BENEFITS = [
   },
 ];
 
+const HERO_SIGNALS = {
+  ambiguous: {
+    badge: 'Ambiguity Detected · AMB-1',
+    title: 'Subjective timeline & design language',
+    detail:
+      '"modern" and "quickly" carry no measurable criteria. BriefReady flags possible interpretations and asks for reference links and a launch date.',
+    quote: 'Build a modern website quickly',
+    question: 'What target launch date and 2–3 reference sites define "modern"?',
+    pillClass: 'border-[#D99A32]/35 bg-[#D99A32]/10 text-[#D99A32]',
+    cardClass: 'border-[#D99A32]/30 bg-[#D99A32]/[0.05]',
+    dotClass: 'bg-[#D99A32]',
+  },
+  conflict: {
+    badge: 'Direct Contradiction · CON-1',
+    title: 'Public browsing vs. mandatory login wall',
+    detail:
+      'Shoppers cannot browse publicly without an account if every page requires login. Both verbatim quotes are surfaced side by side.',
+    quote: 'browse publicly ... every page requires login',
+    question: 'Should catalog browsing be public while only checkout & admin require login?',
+    pillClass: 'border-[#DC5555]/35 bg-[#DC5555]/10 text-[#DC5555]',
+    cardClass: 'border-[#DC5555]/30 bg-[#DC5555]/[0.05]',
+    dotClass: 'bg-[#DC5555]',
+  },
+  confirmed: {
+    badge: 'Confirmed Requirement · REQ-1',
+    title: 'Stripe checkout integration verified',
+    detail:
+      'Verbatim phrase located in the original request. Approved by the deterministic Evidence Gate as a confirmed technical requirement.',
+    quote: 'include Stripe checkout',
+    question: 'No blocker — ready for Stripe webhook & test-mode deliverable.',
+    pillClass: 'border-[#16A34A]/35 bg-[#16A34A]/10 text-[#16A34A]',
+    cardClass: 'border-[#16A34A]/30 bg-[#16A34A]/[0.05]',
+    dotClass: 'bg-[#16A34A]',
+  },
+} as const;
+
 export default function LandingPage({ onStartAnalyzing, onViewExample }: LandingPageProps) {
   const [previewIdx, setPreviewIdx] = useState(0);
+  const [heroSignal, setHeroSignal] = useState<keyof typeof HERO_SIGNALS>('conflict');
   const [termsOpen, setTermsOpen] = useState(false);
   const activePreview = INTERACTIVE_PREVIEWS[previewIdx];
+  const activeSignal = HERO_SIGNALS[heroSignal];
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#172554] selection:bg-[#3978E8]/15 selection:text-[#172554] overflow-x-hidden">
@@ -186,19 +224,19 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
         </div>
       </header>
 
-      {/* Hero Section: Elevated Two-Column Split Layout */}
-      <section className="relative overflow-hidden px-6 pt-14 pb-16 lg:pt-20 lg:pb-20 border-b border-[#E2E8F0] bg-[#F8FAFC]">
+      {/* Hero Section: Clean, Above-the-Fold Interactive Split Layout */}
+      <section className="relative overflow-hidden px-6 pt-8 pb-10 lg:pt-12 lg:pb-12 border-b border-[#E2E8F0] bg-[#F8FAFC]">
         <DocumentIntelligenceBg />
 
         <div className="relative z-10 mx-auto max-w-6xl">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-            {/* Left Column: Editorial Headline, CTAs & Proof Strip */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
+            {/* Left Column: Unobstructed Headline, CTAs & Proof Strip */}
             <div className="lg:col-span-6 text-center lg:text-left">
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-                className="inline-flex items-center gap-2 rounded-full border border-[#69B9AD]/45 bg-white/95 backdrop-blur-sm px-3.5 py-1.5 text-xs font-semibold text-[#172554] shadow-[0_2px_12px_rgba(23,37,84,0.05)] mb-6"
+                className="inline-flex items-center gap-2 rounded-full border border-[#69B9AD]/45 bg-white px-3.5 py-1 text-xs font-semibold text-[#172554] shadow-sm mb-5"
               >
                 <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#16A34A] opacity-60" />
@@ -211,7 +249,7 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: 'spring', stiffness: 220, damping: 24, delay: 0.05 }}
-                className="text-4xl sm:text-5xl xl:text-[3.55rem] font-extrabold tracking-[-0.03em] text-[#172554] leading-[1.06]"
+                className="text-3xl sm:text-5xl xl:text-[3.2rem] font-extrabold tracking-[-0.03em] text-[#172554] leading-[1.08]"
               >
                 Turn vague requests into{' '}
                 <span className="relative inline-block">
@@ -221,7 +259,7 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
                   <motion.span
                     initial={{ scaleX: 0 }}
                     animate={{ scaleX: 1 }}
-                    transition={{ duration: 0.65, delay: 0.35, ease: 'easeOut' }}
+                    transition={{ duration: 0.65, delay: 0.3, ease: 'easeOut' }}
                     className="hidden sm:block origin-left absolute -bottom-1 left-0 right-0 h-[3px] rounded-full bg-gradient-to-r from-[#3978E8]/60 to-[#69B9AD]/70"
                   />
                 </span>{' '}
@@ -231,25 +269,25 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
               <motion.p
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.12 }}
-                className="mt-6 max-w-xl mx-auto lg:mx-0 text-base sm:text-lg text-[#64748B] leading-relaxed"
+                transition={{ duration: 0.45, delay: 0.1 }}
+                className="mt-5 max-w-xl mx-auto lg:mx-0 text-base text-[#64748B] leading-relaxed"
               >
                 Stop guessing what clients meant. Paste any email or chat note to extract
-                quote-verified requirements, catch contradictions, map dependencies, and generate
-                ready-to-send clarification questions before coding begins.
+                quote-verified requirements, catch contradictions, map dependencies, and export an
+                editable brief before coding begins.
               </motion.p>
 
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.2 }}
-                className="mt-8 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3"
+                transition={{ duration: 0.45, delay: 0.18 }}
+                className="mt-6 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3"
               >
                 <motion.button
                   whileHover={{ scale: 1.02, y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={onStartAnalyzing}
-                  className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#4584F0] to-[#2F6FE0] px-6 py-3.5 text-sm sm:text-base font-semibold text-white shadow-[0_8px_24px_rgba(57,120,232,0.32)] hover:brightness-105 transition-all"
+                  className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#4584F0] to-[#2F6FE0] px-6 py-3 text-sm sm:text-base font-semibold text-white shadow-[0_8px_24px_rgba(57,120,232,0.32)] hover:brightness-105 transition-all"
                 >
                   Analyze a Request
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -258,7 +296,7 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
                   whileHover={{ scale: 1.02, y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={onViewExample}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-6 py-3.5 text-sm sm:text-base font-semibold text-[#172554] shadow-sm hover:border-[#3978E8]/40 hover:bg-[#F8FAFC] transition-all"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-6 py-3 text-sm sm:text-base font-semibold text-[#172554] shadow-sm hover:border-[#3978E8]/40 hover:bg-[#F8FAFC] transition-all"
                 >
                   <Sparkles className="h-4 w-4 text-[#3978E8]" />
                   Try Example Brief
@@ -267,127 +305,185 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
 
               {/* Fact-based Capability Proof Strip */}
               <motion.div
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.28 }}
-                className="mt-8 grid grid-cols-3 gap-3 max-w-md mx-auto lg:mx-0 pt-6 border-t border-[#E2E8F0]"
+                transition={{ duration: 0.45, delay: 0.25 }}
+                className="mt-6 grid grid-cols-3 gap-3 max-w-md mx-auto lg:mx-0 pt-5 border-t border-[#E2E8F0]"
               >
                 <div className="text-center lg:text-left">
-                  <div className="text-lg sm:text-xl font-bold text-[#172554]">9 Stages</div>
+                  <div className="text-base sm:text-lg font-bold text-[#172554]">9 Stages</div>
                   <div className="text-[11px] font-medium text-[#64748B]">Modular AI Pipeline</div>
                 </div>
                 <div className="text-center lg:text-left border-x border-[#E2E8F0] px-2">
-                  <div className="text-lg sm:text-xl font-bold text-[#16A34A]">Verbatim</div>
+                  <div className="text-base sm:text-lg font-bold text-[#16A34A]">Verbatim</div>
                   <div className="text-[11px] font-medium text-[#64748B]">Quote Evidence Gate</div>
                 </div>
                 <div className="text-center lg:text-left pl-1">
-                  <div className="text-lg sm:text-xl font-bold text-[#3978E8]">No Login</div>
-                  <div className="text-[11px] font-medium text-[#64748B]">Instant Brief Export</div>
+                  <div className="text-base sm:text-lg font-bold text-[#3978E8]">No Login</div>
+                  <div className="text-[11px] font-medium text-[#64748B]">Instant Export</div>
                 </div>
               </motion.div>
             </div>
 
-            {/* Right Column: Layered Glassmorphic Illustration Showcase */}
+            {/* Right Column: Interactive Live Evidence Transformer */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 18 }}
+              initial={{ opacity: 0, scale: 0.97, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 190, damping: 24, delay: 0.14 }}
-              className="lg:col-span-6 relative mt-4 lg:mt-0"
+              transition={{ type: 'spring', stiffness: 190, damping: 24, delay: 0.12 }}
+              className="lg:col-span-6 relative"
             >
-              {/* Soft Ambient Blue/Mint Back Glow */}
-              <div className="pointer-events-none absolute -inset-6 rounded-[2rem] bg-gradient-to-tr from-[#3978E8]/15 via-[#69B9AD]/15 to-white/0 blur-2xl" />
+              {/* Soft vivid aura behind card */}
+              <div className="pointer-events-none absolute -inset-3 rounded-[2rem] bg-gradient-to-tr from-[#3978E8]/15 via-[#69B9AD]/15 to-[#D99A32]/10 blur-2xl" />
 
-              {/* Layered Depth Backplate */}
-              <div className="hidden sm:block absolute inset-2 translate-x-3 translate-y-3 rounded-3xl border border-[#E2E8F0]/80 bg-gradient-to-br from-[#3978E8]/[0.05] to-[#69B9AD]/[0.08]" />
-
-              {/* Main Presentation Frame with Browser Chrome */}
-              <div className="relative rounded-3xl border border-[#E2E8F0] bg-white/95 backdrop-blur-md shadow-[0_24px_60px_rgba(23,37,84,0.10)] overflow-hidden">
-                <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC]/90 px-4 py-2.5">
+              <div className="relative rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_24px_55px_rgba(23,37,84,0.10)] overflow-hidden">
+                {/* Browser Chrome Bar */}
+                <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5">
                   <div className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#DC5555]/70" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#D99A32]/70" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#16A34A]/70" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#DC5555]/75" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#D99A32]/75" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#16A34A]/75" />
                   </div>
-                  <div className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-0.5 text-[10px] font-mono text-[#64748B]">
-                    briefready · evidence-gate
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#16A34A]">
-                    <CheckCircle2 className="h-3 w-3" />
-                    Verified
+                  <span className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-0.5 text-[10px] font-mono text-[#64748B]">
+                    interactive · evidence-inspector
                   </span>
+                  <span className="text-[10px] font-bold text-[#3978E8]">Clarity 33/100</span>
                 </div>
 
-                <div className="p-2.5 sm:p-3 bg-gradient-to-b from-white to-[#F8FAFC]">
-                  <img
-                    src="/hero-brief-intelligence.jpg"
-                    alt="BriefReady structured project brief intelligence illustration"
-                    className="w-full h-auto rounded-2xl object-cover border border-[#E2E8F0]/70"
-                  />
+                <div className="p-4 sm:p-5 space-y-4">
+                  {/* Clickable Client Request */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                        Click a highlighted phrase to inspect
+                      </span>
+                      <span className="text-[10px] font-medium text-[#3978E8]">Live demo</span>
+                    </div>
+
+                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-[13px] leading-7 text-[#172554] font-mono">
+                      &ldquo;We need a{' '}
+                      <button
+                        type="button"
+                        onClick={() => setHeroSignal('ambiguous')}
+                        className={`rounded-md px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
+                          heroSignal === 'ambiguous'
+                            ? 'bg-[#D99A32]/25 ring-2 ring-[#D99A32]/50 text-[#92600A]'
+                            : 'bg-[#D99A32]/15 text-[#92600A] hover:bg-[#D99A32]/25'
+                        }`}
+                      >
+                        modern website quickly
+                      </button>
+                      . Shoppers should{' '}
+                      <button
+                        type="button"
+                        onClick={() => setHeroSignal('conflict')}
+                        className={`rounded-md px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
+                          heroSignal === 'conflict'
+                            ? 'bg-[#DC5555]/20 ring-2 ring-[#DC5555]/50 text-[#B91C1C]'
+                            : 'bg-[#DC5555]/10 text-[#B91C1C] hover:bg-[#DC5555]/20'
+                        }`}
+                      >
+                        browse publicly, and every page requires login
+                      </button>
+                      . Please{' '}
+                      <button
+                        type="button"
+                        onClick={() => setHeroSignal('confirmed')}
+                        className={`rounded-md px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
+                          heroSignal === 'confirmed'
+                            ? 'bg-[#16A34A]/20 ring-2 ring-[#16A34A]/50 text-[#15803D]'
+                            : 'bg-[#16A34A]/10 text-[#15803D] hover:bg-[#16A34A]/20'
+                        }`}
+                      >
+                        include Stripe checkout
+                      </button>
+                      .&rdquo;
+                    </div>
+                  </div>
+
+                  {/* Quick Signal Selector Pills */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['conflict', 'Contradiction', 'bg-[#DC5555]'],
+                        ['ambiguous', 'Ambiguity', 'bg-[#D99A32]'],
+                        ['confirmed', 'Confirmed Quote', 'bg-[#16A34A]'],
+                      ] as const
+                    ).map(([id, label, dot]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setHeroSignal(id)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                          heroSignal === id
+                            ? 'border-[#172554]/20 bg-[#172554] text-white shadow-sm'
+                            : 'border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#172554]'
+                        }`}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Animated Evidence Result Card */}
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={heroSignal}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.18 }}
+                      className={`rounded-xl border p-3.5 space-y-2 ${activeSignal.cardClass}`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${activeSignal.pillClass}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${activeSignal.dotClass}`} />
+                          {activeSignal.badge}
+                        </span>
+                        <span className="font-mono text-[10px] text-[#64748B]">
+                          &ldquo;{activeSignal.quote}&rdquo;
+                        </span>
+                      </div>
+                      <p className="text-sm font-bold text-[#172554]">{activeSignal.title}</p>
+                      <p className="text-xs text-[#64748B] leading-relaxed">
+                        {activeSignal.detail}
+                      </p>
+                      <div className="rounded-lg bg-white/90 border border-[#E2E8F0] px-2.5 py-1.5 text-[11px] text-[#172554]">
+                        <span className="font-semibold text-[#3978E8]">Next Action:</span>{' '}
+                        {activeSignal.question}
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+
+                  {/* Mini Progress Footer */}
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <div className="flex-1 h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+                      <motion.div
+                        initial={{ width: '30%' }}
+                        animate={{ width: '100%' }}
+                        transition={{ duration: 1.2, ease: 'easeOut' }}
+                        className="h-full rounded-full bg-gradient-to-r from-[#3978E8] to-[#69B9AD]"
+                      />
+                    </div>
+                    <span className="text-[10px] font-semibold text-[#64748B] whitespace-nowrap">
+                      9 / 9 Stages · Evidence Gate Active
+                    </span>
+                  </div>
                 </div>
               </div>
-
-              {/* Floating Card 1: Top-Left Quote Verification */}
-              <motion.div
-                animate={{ y: [0, -6, 0] }}
-                transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-                className="hidden sm:flex items-center gap-2.5 absolute -top-5 -left-4 rounded-2xl border border-[#E2E8F0] bg-white/95 backdrop-blur-md px-3.5 py-2.5 shadow-[0_12px_30px_rgba(23,37,84,0.09)]"
-              >
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#16A34A]/10 text-[#16A34A]">
-                  <CheckCircle2 className="h-4 w-4" />
-                </div>
-                <div>
-                  <div className="text-[11px] font-bold text-[#172554]">REQ-01 Verified</div>
-                  <div className="text-[10px] font-mono text-[#64748B]">
-                    &ldquo;Stripe checkout&rdquo;
-                  </div>
-                </div>
-              </motion.div>
-
-              {/* Floating Card 2: Bottom-Left Contradiction Alert */}
-              <motion.div
-                animate={{ y: [0, 6, 0] }}
-                transition={{ duration: 7, delay: 1.2, repeat: Infinity, ease: 'easeInOut' }}
-                className="hidden sm:flex items-center gap-2.5 absolute -bottom-5 -left-3 rounded-2xl border border-[#DC5555]/25 bg-white/95 backdrop-blur-md px-3.5 py-2.5 shadow-[0_12px_30px_rgba(220,85,85,0.10)]"
-              >
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#DC5555]/10 text-[#DC5555]">
-                  <AlertTriangle className="h-4 w-4" />
-                </div>
-                <div>
-                  <div className="text-[11px] font-bold text-[#172554]">Conflict Caught</div>
-                  <div className="text-[10px] text-[#64748B]">Public vs. Login wall</div>
-                </div>
-              </motion.div>
-
-              {/* Floating Card 3: Bottom-Right Pipeline Progress */}
-              <motion.div
-                animate={{ y: [0, -5, 0] }}
-                transition={{ duration: 6.5, delay: 0.6, repeat: Infinity, ease: 'easeInOut' }}
-                className="hidden sm:block absolute -bottom-5 -right-3 w-44 rounded-2xl border border-[#E2E8F0] bg-white/95 backdrop-blur-md px-3.5 py-2.5 shadow-[0_12px_30px_rgba(23,37,84,0.09)]"
-              >
-                <div className="flex items-center justify-between text-[10px] font-semibold">
-                  <span className="text-[#172554]">Evidence Pipeline</span>
-                  <span className="text-[#3978E8]">9 / 9</span>
-                </div>
-                <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
-                  <motion.div
-                    initial={{ width: '25%' }}
-                    animate={{ width: '100%' }}
-                    transition={{ duration: 1.4, delay: 0.5, ease: 'easeOut' }}
-                    className="h-full rounded-full bg-gradient-to-r from-[#3978E8] to-[#69B9AD]"
-                  />
-                </div>
-              </motion.div>
             </motion.div>
           </div>
 
           {/* Bottom Hero Rail: 9-Stage Pipeline Overview */}
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.35 }}
-            className="mt-16 pt-6 border-t border-[#E2E8F0]"
+            transition={{ duration: 0.45, delay: 0.3 }}
+            className="mt-9 pt-5 border-t border-[#E2E8F0]"
           >
-            <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-medium text-[#64748B]">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-medium text-[#64748B]">
               <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-[#172554]">
                 Pipeline:
               </span>
@@ -402,8 +498,8 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
                 '8. Deliverables',
                 '9. Evidence Gate',
               ].map((stepLabel, i) => (
-                <span key={stepLabel} className="inline-flex items-center gap-2">
-                  <span className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[#172554] shadow-[0_1px_4px_rgba(23,37,84,0.03)]">
+                <span key={stepLabel} className="inline-flex items-center gap-1.5">
+                  <span className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-0.5 text-[#172554] shadow-[0_1px_3px_rgba(23,37,84,0.03)]">
                     {stepLabel}
                   </span>
                   {i < 8 && <span className="text-[#CBD5E1] hidden sm:inline">&rarr;</span>}
