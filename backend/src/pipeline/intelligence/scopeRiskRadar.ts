@@ -68,24 +68,33 @@ export function computeScopeClarity(params: {
   ).length;
   const totalInferredOrUnverified = params.requirements.length - totalConfirmedRequirements;
 
-  const penalty =
-    params.contradictions.length * 18 +
-    params.ambiguities.filter((a) => !a.resolved).length * 7 +
-    params.missingDecisions.filter((m) => m.isApplicableToProject).length * 6 +
-    totalInferredOrUnverified * 5;
+  const unresolvedAmbiguities = params.ambiguities.filter((a) => !a.resolved).length;
+  const applicableMissingDecisions = params.missingDecisions.filter(
+    (m) => m.isApplicableToProject
+  ).length;
+  const contradictionsCount = params.contradictions.length;
 
-  const base = totalConfirmedRequirements > 0 ? 100 : 50;
-  const clarityScore = Math.max(5, Math.min(100, base - penalty));
+  const denominator =
+    totalConfirmedRequirements +
+    3 * contradictionsCount +
+    unresolvedAmbiguities +
+    applicableMissingDecisions +
+    totalInferredOrUnverified;
+
+  const clarityScore =
+    totalConfirmedRequirements === 0 || denominator === 0
+      ? 0
+      : Math.round((100 * totalConfirmedRequirements) / denominator);
 
   return {
     totalConfirmedRequirements,
     totalInferredOrUnverified,
     ambiguitiesDetected: params.ambiguities.length,
     missingDecisionsCount: params.missingDecisions.length,
-    contradictionsFound: params.contradictions.length,
+    contradictionsFound: contradictionsCount,
     questionsRequiringAnswers: params.questions.filter((q) => !q.answered).length,
     clarityScore,
     scoreMethodology:
-      'Heuristic index starting from 100 (50 if no confirmed requirements), penalized by contradictions (-18), unresolved ambiguities (-7), missing decisions (-6), and unverified requirements (-5). Never a validated probability of project success.',
+      'Ratio formula: round(100 × confirmed requirements ÷ (confirmed + 3 × contradictions + unresolved ambiguities + applicable missing decisions + inferred/unverified requirements)). Returns 0 when no confirmed requirements exist. Never a validated probability of project success or AI accuracy score.',
   };
 }

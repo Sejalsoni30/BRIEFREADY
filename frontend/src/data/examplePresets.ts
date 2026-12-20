@@ -388,9 +388,9 @@ export const DEMO_EXAMPLE_BRIEF: ProjectBrief = {
     missingDecisionsCount: 4,
     contradictionsFound: 1,
     questionsRequiringAnswers: 3,
-    clarityScore: 52,
+    clarityScore: 33,
     scoreMethodology:
-      'Heuristic index starting at 100, penalized by unresolved critical contradictions, high-priority ambiguities, and missing core decisions. Never a probability of project success.',
+      'Ratio formula: round(100 × confirmed requirements ÷ (confirmed + 3 × contradictions + unresolved ambiguities + applicable missing decisions + inferred/unverified requirements)). Returns 0 when no confirmed requirements exist. Never a validated probability of project success or AI accuracy score.',
   },
   validationReport: {
     passed: true,
