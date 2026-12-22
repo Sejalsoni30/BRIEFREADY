@@ -16,14 +16,23 @@ import {
 } from 'lucide-react';
 import type { SharedBriefResponse } from '@briefready/shared';
 import BriefReadyLogo from './BriefReadyLogo.js';
+import ThemeToggle from './ThemeToggle.js';
 import { getPublicSharedBrief } from '../lib/projectApi.js';
+import type { ThemeMode } from '../lib/theme.js';
 
 interface SharedBriefViewProps {
   shareId: string;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onGoHome: () => void;
 }
 
-export default function SharedBriefView({ shareId, onGoHome }: SharedBriefViewProps) {
+export default function SharedBriefView({
+  shareId,
+  theme,
+  onToggleTheme,
+  onGoHome,
+}: SharedBriefViewProps) {
   const [shared, setShared] = useState<SharedBriefResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -119,25 +128,27 @@ export default function SharedBriefView({ shareId, onGoHome }: SharedBriefViewPr
               Read-Only Client Brief
             </span>
           </button>
-
-          {shared && (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleExportJson}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#172554] hover:bg-[#F8FAFC]"
-              >
-                <Download className="h-3.5 w-3.5" />
-                JSON
-              </button>
-              <button
-                onClick={handleCopyMarkdown}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#3978E8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#2d68d4]"
-              >
-                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copied ? 'Copied' : 'Copy Brief'}
-              </button>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} compact />
+            {shared && (
+              <>
+                <button
+                  onClick={handleExportJson}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#172554] hover:bg-[#F8FAFC]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  JSON
+                </button>
+                <button
+                  onClick={handleCopyMarkdown}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#3978E8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#2d68d4]"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? 'Copied' : 'Copy Brief'}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 

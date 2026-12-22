@@ -17,10 +17,14 @@ import {
 import DocumentIntelligenceBg from './DocumentIntelligenceBg.js';
 import BriefReadyLogo from './BriefReadyLogo.js';
 import TermsModal from './TermsModal.js';
+import ThemeToggle from './ThemeToggle.js';
+import type { ThemeMode } from '../lib/theme.js';
 
 interface LandingPageProps {
   onStartAnalyzing: () => void;
   onViewExample: () => void;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
 }
 
 const FEATURES = [
@@ -173,7 +177,12 @@ const HERO_SIGNALS = {
   },
 } as const;
 
-export default function LandingPage({ onStartAnalyzing, onViewExample }: LandingPageProps) {
+export default function LandingPage({
+  onStartAnalyzing,
+  onViewExample,
+  theme,
+  onToggleTheme,
+}: LandingPageProps) {
   const [previewIdx, setPreviewIdx] = useState(0);
   const [heroSignal, setHeroSignal] = useState<keyof typeof HERO_SIGNALS>('conflict');
   const [termsOpen, setTermsOpen] = useState(false);
@@ -204,7 +213,8 @@ export default function LandingPage({ onStartAnalyzing, onViewExample }: Landing
             </a>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} compact />
             <button
               onClick={onViewExample}
               className="hidden sm:inline-flex rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-medium text-[#172554] hover:border-[#3978E8]/40 hover:bg-[#F8FAFC] transition-colors"

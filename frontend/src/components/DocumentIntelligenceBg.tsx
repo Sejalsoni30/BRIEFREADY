@@ -2,7 +2,7 @@ export default function DocumentIntelligenceBg() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-hidden select-none"
+      className="briefready-bg-layer pointer-events-none absolute inset-0 overflow-hidden select-none"
     >
       {/* Soft ambient blue & mint radial washes — airy and unobtrusive */}
       <div className="absolute -top-32 -left-24 h-[520px] w-[520px] rounded-full bg-[#3978E8]/[0.08] blur-[110px]" />

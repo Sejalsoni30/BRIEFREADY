@@ -6,6 +6,134 @@ html {
   scroll-behavior: smooth;
   background-color: #F8FAFC;
   color: #172554;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+body {
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ============================================================================
+   Dark Mode Theme (BriefReady Midnight Navy — preserves #3978E8 & #69B9AD)
+   ============================================================================ */
+html.dark {
+  color-scheme: dark;
+  background-color: #0B1222;
+  color: #F1F5F9;
+}
+
+html.dark body {
+  background-color: #0B1222;
+  color: #F1F5F9;
+}
+
+/* Surface overrides */
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-\[\#F8FAFC\]\/80,
+html.dark .bg-\[\#F8FAFC\]\/70 {
+  background-color: #0B1222 !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80,
+html.dark .bg-white\/75 {
+  background-color: #111B33 !important;
+}
+
+html.dark .from-white {
+  --tw-gradient-from: #111B33 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(17 27 51 / 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+html.dark .via-white {
+  --tw-gradient-to: rgb(17 27 51 / 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), #111B33 var(--tw-gradient-via-position), var(--tw-gradient-to) !important;
+}
+
+html.dark .to-white {
+  --tw-gradient-to: #111B33 var(--tw-gradient-to-position) !important;
+}
+
+html.dark .hover\:bg-\[\#F8FAFC\]:hover,
+html.dark .hover\:bg-white:hover,
+html.dark .focus\:bg-white:focus {
+  background-color: #172544 !important;
+}
+
+/* Text overrides */
+html.dark .text-\[\#172554\] {
+  color: #F1F5F9 !important;
+}
+
+html.dark .text-\[\#64748B\] {
+  color: #94A3B8 !important;
+}
+
+html.dark .hover\:text-\[\#172554\]:hover {
+  color: #FFFFFF !important;
+}
+
+html.dark .placeholder\:text-\[\#94A3B8\]::placeholder {
+  color: #64748B !important;
+}
+
+/* Border overrides */
+html.dark .border-\[\#E2E8F0\],
+html.dark .border-\[\#E2E8F0\]\/70 {
+  border-color: #213256 !important;
+}
+
+/* Semantic tinted banners & cards in dark mode */
+html.dark .bg-\[\#FFFBEB\] {
+  background-color: rgba(217, 154, 50, 0.14) !important;
+}
+
+html.dark .bg-\[\#F0FDF4\],
+html.dark .bg-\[\#F0FDF4\]\/60 {
+  background-color: rgba(22, 163, 74, 0.14) !important;
+}
+
+html.dark .bg-\[\#EFF6FF\],
+html.dark .bg-\[\#EFF6FF\]\/60 {
+  background-color: rgba(57, 120, 232, 0.16) !important;
+}
+
+html.dark .text-\[\#B45309\] {
+  color: #FBBF24 !important;
+}
+
+html.dark .text-\[\#15803D\] {
+  color: #4ADE80 !important;
+}
+
+html.dark .text-\[\#1D4ED8\] {
+  color: #93C5FD !important;
+}
+
+/* Active mode/tab button text & pills stay crisp white */
+html.dark .bg-\[\#172554\] {
+  background-color: #253A66 !important;
+}
+
+/* Soften decorative light hero background SVG in dark mode */
+html.dark .briefready-bg-layer {
+  opacity: 0.22;
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: #0B1222;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #273A63;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3B558C;
 }
 
 @keyframes floatSlow {

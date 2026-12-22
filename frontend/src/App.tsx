@@ -5,6 +5,7 @@ import AnalysisWorkspace from './components/AnalysisWorkspace.js';
 import SharedBriefView from './components/SharedBriefView.js';
 import { DEMO_EXAMPLE_BRIEF } from './data/examplePresets.js';
 import { apiUrl } from './lib/api.js';
+import { useTheme } from './lib/theme.js';
 
 type ActiveView = 'landing' | 'workspace';
 
@@ -14,6 +15,7 @@ function getShareIdFromPath(): string | null {
 }
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
   const [shareId, setShareId] = useState<string | null>(() => getShareIdFromPath());
   const [view, setView] = useState<ActiveView>('landing');
   const [initialBrief, setInitialBrief] = useState<ProjectBrief | null>(null);
@@ -77,6 +79,8 @@ export default function App() {
     return (
       <SharedBriefView
         shareId={shareId}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onGoHome={() => {
           window.history.pushState({}, '', '/');
           setShareId(null);
@@ -105,6 +109,8 @@ export default function App() {
         backendHealthy={backendHealthy}
         backendWaking={backendWaking}
         dbConfigured={dbConfigured}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onBackToLanding={() => setView('landing')}
       />
     );
@@ -114,6 +120,8 @@ export default function App() {
     <LandingPage
       onStartAnalyzing={handleStartAnalyzing}
       onViewExample={handleViewExample}
+      theme={theme}
+      onToggleTheme={toggleTheme}
     />
   );
 }

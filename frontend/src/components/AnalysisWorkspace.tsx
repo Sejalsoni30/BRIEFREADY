@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   Check,
   CheckCircle2,
   Cloud,
@@ -27,8 +28,10 @@ import {
   Save,
   Scale,
   Share2,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  UserCheck,
   FileSearch,
   GitBranch,
   ListChecks,
@@ -39,6 +42,9 @@ import {
   Info,
 } from 'lucide-react';
 import BriefReadyLogo from './BriefReadyLogo.js';
+import ThemeToggle from './ThemeToggle.js';
+import WorkspaceModeSwitcher, { type WorkspaceMode } from './WorkspaceModeSwitcher.js';
+import type { ThemeMode } from '../lib/theme.js';
 import {
   EditedBadge,
   ItemEditActions,
@@ -100,6 +106,8 @@ interface AnalysisWorkspaceProps {
   backendHealthy: boolean | null;
   backendWaking?: boolean;
   dbConfigured?: boolean;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onBackToLanding: () => void;
 }
 
@@ -156,11 +164,21 @@ function createInitialStageStatuses(): Record<number, PipelineStageStatus> {
   return initial;
 }
 
+const CLIENT_MODE_TABS: DashboardTab[] = [
+  'overview',
+  'requirements',
+  'contradictions',
+  'deliverables',
+  'questions',
+];
+
 export default function AnalysisWorkspace({
   initialBrief,
   backendHealthy,
   backendWaking = false,
   dbConfigured = false,
+  theme,
+  onToggleTheme,
   onBackToLanding,
 }: AnalysisWorkspaceProps) {
   const [requestText, setRequestText] = useState<string>(
@@ -176,6 +194,17 @@ export default function AnalysisWorkspace({
     }
   });
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => {
+    try {
+      const saved = localStorage.getItem('briefready_workspace_mode');
+      if (saved === 'freelancer' || saved === 'client' || saved === 'judge') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'freelancer';
+  });
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [stageStatuses, setStageStatuses] = useState<Record<number, PipelineStageStatus>>(
     createInitialStageStatuses
@@ -1571,8 +1600,90 @@ export default function AnalysisWorkspace({
     return lines.join('\n');
   };
 
+  const handleModeChange = (nextMode: WorkspaceMode) => {
+    setWorkspaceMode(nextMode);
+    try {
+      localStorage.setItem('briefready_workspace_mode', nextMode);
+    } catch {
+      // Ignore storage errors
+    }
+    if (nextMode === 'client' && !CLIENT_MODE_TABS.includes(activeTab)) {
+      setActiveTab('overview');
+    }
+    if (nextMode === 'judge' && brief && !hasPipelineRun) {
+      const evalState = evaluateStage9State(brief);
+      const judgeStages = createInitialStageStatuses();
+      for (const s of PIPELINE_STAGES) {
+        judgeStages[s.number] = {
+          stageNumber: s.number,
+          stageName: s.name,
+          status: s.number === 9 ? evalState.status : 'completed',
+          message: s.number === 9 ? evalState.headline : s.description,
+        };
+      }
+      setStageStatuses(judgeStages);
+      setHasPipelineRun(true);
+    }
+    const modeToast =
+      nextMode === 'judge'
+        ? 'Judge Mode: Evidence Gate audit & Clarity formula live'
+        : nextMode === 'client'
+        ? 'Client Mode: Clean plain-language sign-off view'
+        : 'Freelancer Mode: Full editing & intelligence tools';
+    showToast(modeToast);
+  };
+
+  const formatClientSummaryEmail = (b: ProjectBrief) => {
+    const confirmed = b.requirements.filter((r) => r.evidenceStatus === 'confirmed');
+    const pendingQuestions = b.clientQuestions.filter((q) => !q.answered);
+    const openConflicts = b.contradictions.filter(isContradictionOpen);
+    const lines = [
+      `Subject: Quick Scope Confirmation — ${b.overview.title}`,
+      '',
+      'Hi,',
+      '',
+      'Thanks for sending over your project details! Before we begin development, here is a quick summary of what we confirmed and the few decisions we need your input on:',
+      '',
+      'Confirmed Scope:',
+      ...confirmed.map((r) => `- ${r.description}`),
+      '',
+      ...(openConflicts.length > 0
+        ? [
+            'Items Needing Clarification (Conflicting Notes):',
+            ...openConflicts.map(
+              (c) => `- ${c.conflictingStatements[0]} vs. ${c.conflictingStatements[1]} -> ${c.clarificationNeeded}`
+            ),
+            '',
+          ]
+        : []),
+      'Questions for You:',
+      ...pendingQuestions.map((q, i) => `${i + 1}. ${q.question}`),
+      '',
+      'Proposed Deliverables (please confirm):',
+      ...b.deliverables.map((d) => `- ${d.title} (${d.classification})`),
+      '',
+      'Once you reply to these points, we will lock the final brief and timeline!',
+    ];
+    return lines.join('\n');
+  };
+
   const liveClarity = brief ? recalculateClarityOverview(brief) : null;
   const stage9Eval = brief ? evaluateStage9State(brief) : null;
+  const visibleTabs =
+    workspaceMode === 'client'
+      ? TABS.filter((t) => CLIENT_MODE_TABS.includes(t.id))
+      : TABS;
+  const openAmbiguityCount = brief ? brief.ambiguities.filter((a) => !a.resolved).length : 0;
+  const openMissingCount = brief
+    ? brief.missingDecisions.filter((m) => m.isApplicableToProject && isMissingOpen(m)).length
+    : 0;
+  const openContradictionCount = brief
+    ? brief.contradictions.filter(isContradictionOpen).length
+    : 0;
+  const totalMeasuredLatencyMs = Object.values(stageStatuses).reduce(
+    (sum, s) => sum + (typeof s.durationMs === 'number' ? s.durationMs : 0),
+    0
+  );
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-[#172554] flex flex-col selection:bg-[#3978E8]/15">
@@ -1599,6 +1710,8 @@ export default function AnalysisWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <WorkspaceModeSwitcher mode={workspaceMode} onChange={handleModeChange} />
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} compact />
             {/* Saved Projects & Versions Popover */}
             {(dbConfigured || savedProjects.length > 0) && (
               <div className="relative">
@@ -1984,7 +2097,7 @@ export default function AnalysisWorkspace({
 
         {/* Right Panel: Processing Status & Analysis Dashboard */}
         <section className="lg:col-span-7 min-w-0 p-4 sm:p-6 flex flex-col gap-5 bg-[#F8FAFC] overflow-y-auto overflow-x-hidden">
-          {(isAnalyzing || hasPipelineRun) && (
+          {workspaceMode !== 'client' && (isAnalyzing || hasPipelineRun) && (
             <div className="min-w-0 rounded-2xl border border-[#3978E8]/30 bg-white p-4 sm:p-5 space-y-3 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-[#172554]">
                 <span>9-Stage Intelligence Pipeline Execution</span>
@@ -2166,6 +2279,122 @@ export default function AnalysisWorkspace({
             </div>
           ) : (
             <>
+              {/* Active Mode Context Banner (Client Sign-Off or Judge Evidence Audit) */}
+              {workspaceMode === 'client' && (
+                <div className="rounded-2xl border border-[#16A34A]/35 border-l-4 border-l-[#16A34A] bg-[#F0FDF4] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#172554]">
+                  <div className="min-w-0 flex items-start gap-2.5">
+                    <UserCheck className="h-4 w-4 text-[#16A34A] shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="font-bold text-[#15803D]">
+                        Client Sign-Off Mode
+                      </p>
+                      <p className="text-[#64748B]">
+                        Plain-language view highlighting confirmed scope, deliverable approvals, and open questions—no internal pipeline noise.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopy(
+                        formatClientSummaryEmail(brief),
+                        'client-email',
+                        'Client sign-off email copied'
+                      )
+                    }
+                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#16A34A] px-3 py-2 text-xs font-semibold text-white hover:bg-[#15803d] transition-colors shadow-sm"
+                  >
+                    {copiedKey === 'client-email' ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    {copiedKey === 'client-email' ? 'Email Copied' : 'Copy Client Email'}
+                  </button>
+                </div>
+              )}
+
+              {workspaceMode === 'judge' && liveClarity && stage9Eval && (
+                <div className="rounded-2xl border border-[#3978E8]/40 bg-white p-4 space-y-3 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#172554]">
+                      <Award className="h-4 w-4 text-[#3978E8]" />
+                      Judge Evidence Audit · Live Metrics
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                        stage9Eval.status === 'needs_review'
+                          ? 'border-[#D99A32]/50 bg-[#FFFBEB] text-[#B45309]'
+                          : stage9Eval.status === 'ready_for_client'
+                          ? 'border-[#3978E8]/40 bg-[#EFF6FF] text-[#1D4ED8]'
+                          : 'border-[#16A34A]/40 bg-[#F0FDF4] text-[#15803D]'
+                      }`}
+                    >
+                      <ShieldCheck className="h-3 w-3" />
+                      Stage 9: {stage9Eval.label}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                        Quote Traceability
+                      </div>
+                      <div className="text-base font-bold text-[#16A34A]">
+                        {brief.requirements.filter((r) => r.quoteVerified).length} /{' '}
+                        {brief.requirements.length} Verified
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">
+                        Exact substring match vs. verbatim request.
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                        Core Principle Guard
+                      </div>
+                      <div className="text-base font-bold text-[#172554]">
+                        {liveClarity.totalInferredOrUnverified} Unverified Kept Separate
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">
+                        Assumptions are never promoted to confirmed.
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                        {totalMeasuredLatencyMs > 0 ? 'Measured Pipeline Time' : 'Evidence Gate Status'}
+                      </div>
+                      <div className="text-base font-bold text-[#3978E8]">
+                        {totalMeasuredLatencyMs > 0
+                          ? `${(totalMeasuredLatencyMs / 1000).toFixed(1)}s total`
+                          : `${stage9Eval.openContradictions.length} open conflict(s)`}
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">
+                        {totalMeasuredLatencyMs > 0
+                          ? 'Real backend execution time summed.'
+                          : 'Zero fake timings shown for example brief.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3978E8]/25 bg-[#EFF6FF] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#172554]">
+                    <span>
+                      Clarity Formula: round(100 × {liveClarity.totalConfirmedRequirements} ÷ (
+                      {liveClarity.totalConfirmedRequirements} + 3×{openContradictionCount} +{' '}
+                      {openAmbiguityCount} + {openMissingCount} +{' '}
+                      {liveClarity.totalInferredOrUnverified})) ={' '}
+                      <strong className="text-[#3978E8]">{liveClarity.clarityScore}/100</strong>
+                    </span>
+                    {stage9Eval.openContradictions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => jumpToContradiction(stage9Eval.openContradictions[0].id)}
+                        className="font-sans font-semibold text-[#DC5555] hover:underline"
+                      >
+                        Resolve {stage9Eval.openContradictions[0].id} →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Scope Clarity Overview Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3">
                 <StatCard
@@ -2217,7 +2446,7 @@ export default function AnalysisWorkspace({
 
               {/* Dashboard Tabs with Sliding Pill (single-row scroll on narrow screens) */}
               <div className="relative z-0 flex flex-nowrap overflow-x-auto sm:flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {TABS.map((tab) => {
+                {visibleTabs.map((tab) => {
                   const isActive = activeTab === tab.id;
                   const openContraCount =
                     tab.id === 'contradictions'
@@ -2408,31 +2637,66 @@ export default function AnalysisWorkspace({
                         </div>
                       )}
 
-                      {/* Scope Risk Radar */}
-                      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3 shadow-sm">
-                        <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
-                          <Radar className="h-4 w-4 text-[#DC5555]" />
-                          Scope Risk Radar
-                        </div>
-                        <div className="space-y-2.5">
-                          {brief.scopeRisks.map((risk) => (
-                            <div
-                              key={risk.id}
-                              className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-1"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-sm font-semibold text-[#172554]">
-                                  {risk.title}
-                                </span>
-                                <span className="rounded-full bg-[#DC5555]/10 border border-[#DC5555]/25 px-2 py-0.5 text-[11px] font-semibold uppercase text-[#DC5555]">
-                                  {risk.riskLevel}
-                                </span>
+                      {/* Scope Risk Radar (hidden in Client Sign-Off mode) */}
+                      {workspaceMode !== 'client' ? (
+                        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3 shadow-sm">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
+                            <Radar className="h-4 w-4 text-[#DC5555]" />
+                            Scope Risk Radar
+                          </div>
+                          <div className="space-y-2.5">
+                            {brief.scopeRisks.map((risk) => (
+                              <div
+                                key={risk.id}
+                                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-1"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-sm font-semibold text-[#172554]">
+                                    {risk.title}
+                                  </span>
+                                  <span className="rounded-full bg-[#DC5555]/10 border border-[#DC5555]/25 px-2 py-0.5 text-[11px] font-semibold uppercase text-[#DC5555]">
+                                    {risk.riskLevel}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-[#64748B]">{risk.whyItMatters}</p>
                               </div>
-                              <p className="text-xs text-[#64748B]">{risk.whyItMatters}</p>
-                            </div>
-                          ))}
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="rounded-2xl border border-[#69B9AD]/40 bg-white p-5 space-y-3 shadow-sm">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
+                            <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
+                            Ready for Client Sign-Off
+                          </div>
+                          <p className="text-xs text-[#64748B] leading-relaxed">
+                            Review the confirmed requirements, answer the{' '}
+                            <strong className="text-[#172554]">
+                              {brief.clientQuestions.filter((q) => !q.answered).length} open question(s)
+                            </strong>
+                            , and approve proposed items in the{' '}
+                            <strong className="text-[#172554]">Deliverables</strong> tab before development starts.
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('questions')}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#3978E8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2d68d4] transition-colors"
+                            >
+                              <HelpCircle className="h-3.5 w-3.5" />
+                              Review Client Questions
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('deliverables')}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#172554] hover:border-[#3978E8]/40 transition-colors"
+                            >
+                              <ListChecks className="h-3.5 w-3.5 text-[#16A34A]" />
+                              Review Deliverables
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
