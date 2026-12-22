@@ -32,6 +32,21 @@ test('Backend API routes validate inputs and return expected status codes', asyn
     assert.equal(health.status, 200);
     assert.equal(health.data.status, 'ok');
 
+    // Verify Vercel git-main preview origin is allowed by CORS
+    const previewRes = await fetch(
+      `http://127.0.0.1:${(server.address() as { port: number }).port}/api/health`,
+      {
+        headers: {
+          Origin: 'https://frontend-19dh-git-main-sejalsoni30s-projects.vercel.app',
+        },
+      }
+    );
+    assert.equal(previewRes.status, 200);
+    assert.equal(
+      previewRes.headers.get('access-control-allow-origin'),
+      'https://frontend-19dh-git-main-sejalsoni30s-projects.vercel.app'
+    );
+
     const badAnalyze = await requestJson(server, 'POST', '/api/analyze', {
       requestText: 'too short',
     });

@@ -18,12 +18,20 @@ export function createApp(
     .map((u) => u.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
+  // Allow Vercel preview/branch deployments belonging to this exact BriefReady project & team
+  const vercelPreviewPattern =
+    /^https:\/\/frontend-19dh(?:-[a-z0-9-]+)*-sejalsoni30s-projects\.vercel\.app$/;
+
   app.use(
     cors({
       origin: (origin, callback) => {
         if (!origin) return callback(null, true);
         const normalized = origin.replace(/\/+$/, '');
-        if (allowedOrigins.includes('*') || allowedOrigins.includes(normalized)) {
+        if (
+          allowedOrigins.includes('*') ||
+          allowedOrigins.includes(normalized) ||
+          vercelPreviewPattern.test(normalized)
+        ) {
           return callback(null, true);
         }
         return callback(new Error(`Origin ${origin} not allowed by CORS`));
