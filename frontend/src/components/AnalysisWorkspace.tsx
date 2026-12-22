@@ -12,6 +12,9 @@ import {
   ExternalLink,
   History,
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   HelpCircle,
   Layers,
   MessageSquare,
@@ -59,10 +62,20 @@ import type {
   ProjectVersionSummary,
   QuestionPriority,
   RequirementCategory,
+  ResolutionStatus,
   ScopeComparisonResult,
 } from '@briefready/shared';
 import { EXAMPLE_PRESETS, DEMO_EXAMPLE_BRIEF } from '../data/examplePresets.js';
 import { apiUrl } from '../lib/api.js';
+import {
+  evaluateStage9State,
+  getContradictionResolutionOptions,
+  isContradictionOpen,
+  isMissingOpen,
+  recalculateClarityOverview,
+  withRecalculatedClarity,
+  type ContradictionResolutionOption,
+} from '../lib/briefResolution.js';
 import {
   compareCloudVersions,
   createCloudProject,
@@ -170,6 +183,8 @@ export default function AnalysisWorkspace({
   const [hasPipelineRun, setHasPipelineRun] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [highlightedQuote, setHighlightedQuote] = useState<string | null>(null);
+  const [expandedContradictions, setExpandedContradictions] = useState<Record<string, boolean>>({});
+  const [pulsingContradictionId, setPulsingContradictionId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [unlockNewRequest, setUnlockNewRequest] = useState(false);
@@ -600,66 +615,70 @@ export default function AnalysisWorkspace({
 
   const revertItem = (section: string, id: string) => {
     if (!brief || !baselineBrief) return;
+    let nextBrief: ProjectBrief | null = null;
     if (section === 'overview' && id === 'summary') {
-      setBrief({
+      nextBrief = {
         ...brief,
         overview: { ...brief.overview, summary: baselineBrief.overview.summary },
-      });
+      };
     } else if (section === 'requirement') {
       const orig = baselineBrief.requirements.find((r) => r.id === id);
       if (!orig) return;
-      setBrief({
+      nextBrief = {
         ...brief,
         requirements: brief.requirements.map((r) => (r.id === id ? structuredClone(orig) : r)),
-      });
+      };
     } else if (section === 'ambiguity') {
       const orig = baselineBrief.ambiguities.find((a) => a.id === id);
       if (!orig) return;
-      setBrief({
+      nextBrief = {
         ...brief,
         ambiguities: brief.ambiguities.map((a) => (a.id === id ? structuredClone(orig) : a)),
-      });
+      };
     } else if (section === 'missing') {
       const orig = baselineBrief.missingDecisions.find((m) => m.id === id);
       if (!orig) return;
-      setBrief({
+      nextBrief = {
         ...brief,
         missingDecisions: brief.missingDecisions.map((m) =>
           m.id === id ? structuredClone(orig) : m
         ),
-      });
+      };
     } else if (section === 'contradiction') {
       const orig = baselineBrief.contradictions.find((c) => c.id === id);
       if (!orig) return;
-      setBrief({
+      nextBrief = {
         ...brief,
         contradictions: brief.contradictions.map((c) =>
           c.id === id ? structuredClone(orig) : c
         ),
-      });
+      };
     } else if (section === 'dependency') {
       const orig = baselineBrief.dependencies.find((d) => d.id === id);
       if (!orig) return;
-      setBrief({
+      nextBrief = {
         ...brief,
         dependencies: brief.dependencies.map((d) => (d.id === id ? structuredClone(orig) : d)),
-      });
+      };
     } else if (section === 'deliverable') {
       const orig = baselineBrief.deliverables.find((d) => d.id === id);
       if (!orig) return;
-      setBrief({
+      nextBrief = {
         ...brief,
         deliverables: brief.deliverables.map((d) => (d.id === id ? structuredClone(orig) : d)),
-      });
+      };
     } else if (section === 'question') {
       const orig = baselineBrief.clientQuestions.find((q) => q.id === id);
       if (!orig) return;
-      setBrief({
+      nextBrief = {
         ...brief,
         clientQuestions: brief.clientQuestions.map((q) =>
           q.id === id ? structuredClone(orig) : q
         ),
-      });
+      };
+    }
+    if (nextBrief) {
+      setBrief(withRecalculatedClarity(nextBrief));
     }
     clearItemEdited(section, id);
     cancelActiveEdit();
@@ -795,12 +814,25 @@ export default function AnalysisWorkspace({
     applyNewBriefSession(DEMO_EXAMPLE_BRIEF);
     setErrorMessage(null);
     setHighlightedQuote(null);
+    setExpandedContradictions({});
+    setPulsingContradictionId(null);
     setAskResponse(null);
     setAskError(null);
     setCompareResult(null);
     setCompareError(null);
     setUpdatedRequestText('');
-    setHasPipelineRun(false);
+    const evalState = evaluateStage9State(DEMO_EXAMPLE_BRIEF);
+    const exampleStages = createInitialStageStatuses();
+    for (const s of PIPELINE_STAGES) {
+      exampleStages[s.number] = {
+        stageNumber: s.number,
+        stageName: s.name,
+        status: s.number === 9 ? evalState.status : 'completed',
+        message: s.number === 9 ? evalState.headline : s.description,
+      };
+    }
+    setStageStatuses(exampleStages);
+    setHasPipelineRun(true);
     setActiveTab('overview');
     showToast('Loaded interactive example brief');
   };
@@ -859,20 +891,152 @@ export default function AnalysisWorkspace({
 
   const toggleAmbiguityResolved = (id: string) => {
     if (!brief) return;
-    setBrief({
+    const updated = withRecalculatedClarity({
       ...brief,
       ambiguities: brief.ambiguities.map((a) =>
         a.id === id ? { ...a, resolved: !a.resolved } : a
       ),
     });
+    setBrief(updated);
     markItemEdited('ambiguity', id);
+    showToast(`Updated ${id} · Clarity Index ${updated.clarityOverview.clarityScore}/100`);
+  };
+
+  const jumpToContradiction = (contradictionId: string) => {
+    setActiveTab('contradictions');
+    setExpandedContradictions((prev) => ({ ...prev, [contradictionId]: true }));
+    setPulsingContradictionId(contradictionId);
+    window.setTimeout(() => {
+      const el = document.getElementById(`contradiction-${contradictionId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 240);
+    window.setTimeout(() => {
+      setPulsingContradictionId((curr) => (curr === contradictionId ? null : curr));
+    }, 2400);
+  };
+
+  const resolveContradiction = (
+    contradiction: ContradictionItem,
+    option: ContradictionResolutionOption
+  ) => {
+    if (!brief) return;
+
+    let nextQuestions = brief.clientQuestions;
+    if (option.status === 'pending_client') {
+      const alreadyQueued = brief.clientQuestions.some(
+        (q) =>
+          q.relatedTopic.toLowerCase().includes(contradiction.id.toLowerCase()) ||
+          q.question.toLowerCase().includes(contradiction.clarificationNeeded.slice(0, 32).toLowerCase()) ||
+          (contradiction.id === 'CON-1' && /public.*login|every page.*login/i.test(q.question))
+      );
+      if (!alreadyQueued) {
+        nextQuestions = [
+          {
+            id: `Q-${Date.now().toString(36).slice(-4).toUpperCase()}`,
+            question: contradiction.clarificationNeeded,
+            priority: 'critical_blocker',
+            rationale: `Clarifies contradiction ${contradiction.id} before implementation.`,
+            relatedTopic: `${contradiction.id} Clarification`,
+            answered: false,
+          },
+          ...brief.clientQuestions,
+        ];
+      }
+    }
+
+    const updated = withRecalculatedClarity({
+      ...brief,
+      contradictions: brief.contradictions.map((c) =>
+        c.id === contradiction.id
+          ? {
+              ...c,
+              resolutionStatus: option.status,
+              resolutionChoice: option.choice,
+              resolutionNote: option.note,
+            }
+          : c
+      ),
+      clientQuestions: nextQuestions,
+    });
+
+    setBrief(updated);
+    markItemEdited('contradiction', contradiction.id);
+    const nextStage9 = evaluateStage9State(updated);
+    showToast(
+      option.status === 'pending_client'
+        ? `${contradiction.id} queued for client · Clarity ${updated.clarityOverview.clarityScore}/100 · Stage 9: ${nextStage9.label}`
+        : `Resolved ${contradiction.id} · Clarity ${updated.clarityOverview.clarityScore}/100 · Stage 9: ${nextStage9.label}`
+    );
+  };
+
+  const reopenContradiction = (id: string) => {
+    if (!brief) return;
+    const updated = withRecalculatedClarity({
+      ...brief,
+      contradictions: brief.contradictions.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              resolutionStatus: 'open',
+              resolutionChoice: undefined,
+              resolutionNote: undefined,
+            }
+          : c
+      ),
+    });
+    setBrief(updated);
+    markItemEdited('contradiction', id);
+    const nextStage9 = evaluateStage9State(updated);
+    showToast(
+      `Reopened ${id} · Clarity ${updated.clarityOverview.clarityScore}/100 · Stage 9: ${nextStage9.label}`
+    );
+  };
+
+  const setMissingResolution = (id: string, status: ResolutionStatus) => {
+    if (!brief) return;
+    const note =
+      status === 'pending_client'
+        ? 'Marked as pending client clarification.'
+        : status === 'resolved'
+        ? 'Decision confirmed during brief review.'
+        : undefined;
+    const updated = withRecalculatedClarity({
+      ...brief,
+      missingDecisions: brief.missingDecisions.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              resolutionStatus: status,
+              resolutionNote: note,
+            }
+          : m
+      ),
+    });
+    setBrief(updated);
+    markItemEdited('missing', id);
+    const nextStage9 = evaluateStage9State(updated);
+    const statusLabel =
+      status === 'pending_client'
+        ? 'pending client'
+        : status === 'resolved'
+        ? 'resolved'
+        : 'reopened';
+    showToast(
+      `${id} ${statusLabel} · Clarity ${updated.clarityOverview.clarityScore}/100 · Stage 9: ${nextStage9.label}`
+    );
   };
 
   const handleExportJson = () => {
     if (!brief) return;
     const editedKeys = Object.keys(editedMap).filter((k) => editedMap[k]);
+    const liveClarity = recalculateClarityOverview(brief);
+    const stage9 = evaluateStage9State(brief);
     const exportPayload = {
       ...brief,
+      clarityOverview: liveClarity,
+      stage9Status: stage9.status,
       // Guarantee verbatim original request in export
       originalRequest: baselineBrief?.originalRequest ?? brief.originalRequest,
       overview: {
@@ -943,19 +1107,21 @@ export default function AnalysisWorkspace({
 
   const saveRequirement = () => {
     if (!brief || !reqDraft || !reqDraft.description.trim()) return;
-    setBrief({
-      ...brief,
-      requirements: brief.requirements.map((r) =>
-        r.id === reqDraft.id
-          ? {
-              ...r,
-              description: reqDraft.description.trim(),
-              category: reqDraft.category,
-              evidenceStatus: reqDraft.evidenceStatus,
-            }
-          : r
-      ),
-    });
+    setBrief(
+      withRecalculatedClarity({
+        ...brief,
+        requirements: brief.requirements.map((r) =>
+          r.id === reqDraft.id
+            ? {
+                ...r,
+                description: reqDraft.description.trim(),
+                category: reqDraft.category,
+                evidenceStatus: reqDraft.evidenceStatus,
+              }
+            : r
+        ),
+      })
+    );
     markItemEdited('requirement', reqDraft.id);
     cancelActiveEdit();
     showToast(`Saved ${reqDraft.id}`);
@@ -990,21 +1156,23 @@ export default function AnalysisWorkspace({
 
   const saveMissingDecision = () => {
     if (!brief || !missingDraft || !missingDraft.missingDecision.trim()) return;
-    setBrief({
-      ...brief,
-      missingDecisions: brief.missingDecisions.map((m) =>
-        m.id === missingDraft.id
-          ? {
-              ...m,
-              missingDecision: missingDraft.missingDecision.trim(),
-              whyItMatters: missingDraft.whyItMatters.trim(),
-              impactIfUnresolved: missingDraft.impactIfUnresolved.trim(),
-              recommendedQuestion: missingDraft.recommendedQuestion.trim(),
-              priority: missingDraft.priority,
-            }
-          : m
-      ),
-    });
+    setBrief(
+      withRecalculatedClarity({
+        ...brief,
+        missingDecisions: brief.missingDecisions.map((m) =>
+          m.id === missingDraft.id
+            ? {
+                ...m,
+                missingDecision: missingDraft.missingDecision.trim(),
+                whyItMatters: missingDraft.whyItMatters.trim(),
+                impactIfUnresolved: missingDraft.impactIfUnresolved.trim(),
+                recommendedQuestion: missingDraft.recommendedQuestion.trim(),
+                priority: missingDraft.priority,
+              }
+            : m
+        ),
+      })
+    );
     markItemEdited('missing', missingDraft.id);
     cancelActiveEdit();
     showToast(`Saved ${missingDraft.id}`);
@@ -1012,23 +1180,25 @@ export default function AnalysisWorkspace({
 
   const saveContradiction = () => {
     if (!brief || !contraDraft) return;
-    setBrief({
-      ...brief,
-      contradictions: brief.contradictions.map((c) =>
-        c.id === contraDraft.id
-          ? {
-              ...c,
-              conflictingStatements: [
-                contraDraft.conflictingStatements[0].trim() || c.conflictingStatements[0],
-                contraDraft.conflictingStatements[1].trim() || c.conflictingStatements[1],
-              ],
-              whyConflict: contraDraft.whyConflict.trim(),
-              clarificationNeeded: contraDraft.clarificationNeeded.trim(),
-              severity: contraDraft.severity,
-            }
-          : c
-      ),
-    });
+    setBrief(
+      withRecalculatedClarity({
+        ...brief,
+        contradictions: brief.contradictions.map((c) =>
+          c.id === contraDraft.id
+            ? {
+                ...c,
+                conflictingStatements: [
+                  contraDraft.conflictingStatements[0].trim() || c.conflictingStatements[0],
+                  contraDraft.conflictingStatements[1].trim() || c.conflictingStatements[1],
+                ],
+                whyConflict: contraDraft.whyConflict.trim(),
+                clarificationNeeded: contraDraft.clarificationNeeded.trim(),
+                severity: contraDraft.severity,
+              }
+            : c
+        ),
+      })
+    );
     markItemEdited('contradiction', contraDraft.id);
     cancelActiveEdit();
     showToast(`Saved ${contraDraft.id}`);
@@ -1158,20 +1328,22 @@ export default function AnalysisWorkspace({
   const addQuestion = () => {
     if (!brief || !newQuestionText.trim()) return;
     const nextId = `Q-${Date.now().toString(36).slice(-4).toUpperCase()}`;
-    setBrief({
-      ...brief,
-      clientQuestions: [
-        ...brief.clientQuestions,
-        {
-          id: nextId,
-          question: newQuestionText.trim(),
-          priority: 'important_scope',
-          rationale: 'Added manually during brief review.',
-          relatedTopic: newQuestionTopic.trim() || 'General Scope',
-          answered: false,
-        },
-      ],
-    });
+    setBrief(
+      withRecalculatedClarity({
+        ...brief,
+        clientQuestions: [
+          ...brief.clientQuestions,
+          {
+            id: nextId,
+            question: newQuestionText.trim(),
+            priority: 'important_scope',
+            rationale: 'Added manually during brief review.',
+            relatedTopic: newQuestionTopic.trim() || 'General Scope',
+            answered: false,
+          },
+        ],
+      })
+    );
     markItemEdited('question', nextId);
     setNewQuestionText('');
     setNewQuestionTopic('');
@@ -1180,10 +1352,12 @@ export default function AnalysisWorkspace({
 
   const removeQuestion = (id: string) => {
     if (!brief) return;
-    setBrief({
-      ...brief,
-      clientQuestions: brief.clientQuestions.filter((q) => q.id !== id),
-    });
+    setBrief(
+      withRecalculatedClarity({
+        ...brief,
+        clientQuestions: brief.clientQuestions.filter((q) => q.id !== id),
+      })
+    );
     clearItemEdited('question', id);
     if (activeEditKey === `question:${id}`) cancelActiveEdit();
     showToast(`Removed question ${id}`);
@@ -1191,12 +1365,14 @@ export default function AnalysisWorkspace({
 
   const toggleQuestionAnswered = (id: string) => {
     if (!brief) return;
-    setBrief({
-      ...brief,
-      clientQuestions: brief.clientQuestions.map((q) =>
-        q.id === id ? { ...q, answered: !q.answered } : q
-      ),
-    });
+    setBrief(
+      withRecalculatedClarity({
+        ...brief,
+        clientQuestions: brief.clientQuestions.map((q) =>
+          q.id === id ? { ...q, answered: !q.answered } : q
+        ),
+      })
+    );
     markItemEdited('question', id);
   };
 
@@ -1340,13 +1516,13 @@ export default function AnalysisWorkspace({
       `## 4. Missing Decisions`,
       ...b.missingDecisions.map(
         (m) =>
-          `- **${m.id} ${m.missingDecision}** [${m.priority}]${editedTag('missing', m.id)}: ${m.whyItMatters} (Impact: ${m.impactIfUnresolved})`
+          `- **${m.id} ${m.missingDecision}** [${m.priority}${m.resolutionStatus && m.resolutionStatus !== 'open' ? ` · ${m.resolutionStatus.replace('_', ' ')}` : ''}]${editedTag('missing', m.id)}: ${m.whyItMatters} (Impact: ${m.impactIfUnresolved})`
       ),
       '',
       `## 5. Contradictions`,
       ...b.contradictions.map(
         (c) =>
-          `- **${c.id}** [${c.severity}]${editedTag('contradiction', c.id)}: ${c.conflictingStatements.join(' vs. ')} — ${c.whyConflict} (Clarification: ${c.clarificationNeeded})`
+          `- **${c.id}** [${c.severity}${c.resolutionStatus && c.resolutionStatus !== 'open' ? ` · ${c.resolutionStatus.replace('_', ' ')}` : ''}]${editedTag('contradiction', c.id)}: ${c.conflictingStatements.join(' vs. ')} — ${c.whyConflict}${c.resolutionChoice ? ` (Working decision: ${c.resolutionChoice})` : ''} (Clarification: ${c.clarificationNeeded})`
       ),
       '',
       `## 6. Dependencies`,
@@ -1381,8 +1557,11 @@ export default function AnalysisWorkspace({
     return lines.join('\n');
   };
 
+  const liveClarity = brief ? recalculateClarityOverview(brief) : null;
+  const stage9Eval = brief ? evaluateStage9State(brief) : null;
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#172554] flex flex-col selection:bg-[#3978E8]/15">
+    <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-[#172554] flex flex-col selection:bg-[#3978E8]/15">
       {/* Top Workspace Header */}
       <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-xl px-4 sm:px-6 py-3">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 sm:gap-4">
@@ -1776,43 +1955,58 @@ export default function AnalysisWorkspace({
         </section>
 
         {/* Right Panel: Processing Status & Analysis Dashboard */}
-        <section className="lg:col-span-7 p-5 sm:p-6 flex flex-col gap-5 bg-[#F8FAFC] overflow-y-auto">
+        <section className="lg:col-span-7 min-w-0 p-4 sm:p-6 flex flex-col gap-5 bg-[#F8FAFC] overflow-y-auto overflow-x-hidden">
           {(isAnalyzing || hasPipelineRun) && (
-            <div className="rounded-2xl border border-[#3978E8]/30 bg-white p-5 space-y-3 shadow-sm">
-              <div className="flex items-center justify-between text-sm font-semibold text-[#172554]">
+            <div className="min-w-0 rounded-2xl border border-[#3978E8]/30 bg-white p-4 sm:p-5 space-y-3 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-[#172554]">
                 <span>9-Stage Intelligence Pipeline Execution</span>
                 <span className="font-mono text-xs text-[#3978E8]">
-                  {Object.values(stageStatuses).filter((s) => s.status === 'completed' || s.status === 'needs_review').length} / 9 Completed
+                  {Object.values(stageStatuses).filter((s) =>
+                    s.status === 'completed' ||
+                    s.status === 'needs_review' ||
+                    s.status === 'resolved' ||
+                    s.status === 'ready_for_client'
+                  ).length} / 9 Completed
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
                 {PIPELINE_STAGES.map((stage) => {
-                  const st = stageStatuses[stage.number]?.status ?? 'pending';
+                  const rawSt = stageStatuses[stage.number]?.status ?? 'pending';
+                  const st =
+                    stage.number === 9 && brief && !isAnalyzing && stage9Eval && rawSt !== 'failed' && rawSt !== 'running'
+                      ? stage9Eval.status
+                      : rawSt;
                   const durationMs = stageStatuses[stage.number]?.durationMs;
                   const badgeStyle =
-                    st === 'completed'
+                    st === 'completed' || st === 'resolved'
                       ? 'border-[#16A34A]/35 bg-[#16A34A]/10 text-[#16A34A]'
+                      : st === 'ready_for_client'
+                      ? 'border-[#3978E8]/40 bg-[#3978E8]/10 text-[#3978E8]'
                       : st === 'needs_review'
-                      ? 'border-[#D99A32]/35 bg-[#D99A32]/10 text-[#D99A32]'
+                      ? 'border-[#D99A32]/50 bg-[#D99A32]/12 text-[#B45309]'
                       : st === 'failed'
                       ? 'border-[#DC5555]/35 bg-[#DC5555]/10 text-[#DC5555]'
                       : st === 'running'
                       ? 'border-[#3978E8]/40 bg-[#3978E8]/10 text-[#3978E8]'
                       : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]';
+                  const statusLabel =
+                    st === 'ready_for_client'
+                      ? 'READY FOR CLIENT'
+                      : st.replace(/_/g, ' ').toUpperCase();
                   return (
                     <div
                       key={stage.number}
                       title={
-                        stage.number === 9 && st === 'needs_review'
-                          ? 'The Evidence Gate flagged items it could not verify against the original request. Please review them.'
+                        stage.number === 9 && stage9Eval
+                          ? stage9Eval.headline
                           : stageStatuses[stage.number]?.message
                       }
-                      className={`rounded-xl border p-2.5 space-y-1 ${badgeStyle}`}
+                      className={`min-w-0 rounded-xl border p-2.5 space-y-1 transition-colors ${badgeStyle}`}
                     >
-                      <div className="flex items-center justify-between gap-1 text-xs font-semibold">
-                        <span className="truncate">{stage.name}</span>
-                        <span className="uppercase text-[10px] shrink-0">
-                          {st.replace('_', ' ')}
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-semibold">
+                        <span className="min-w-0 truncate">{stage.name}</span>
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-white/75 px-1.5 py-0.5 text-[9px] font-bold tracking-wide">
+                          {statusLabel}
                         </span>
                       </div>
                       <p className="text-[11px] opacity-80 truncate">{stage.description}</p>
@@ -1823,16 +2017,34 @@ export default function AnalysisWorkspace({
                   );
                 })}
               </div>
-              {stageStatuses[9]?.status === 'needs_review' && (
-                <div className="rounded-xl border border-[#D99A32]/35 bg-[#D99A32]/10 p-3 space-y-1.5 text-xs text-[#172554]">
-                  <p className="font-semibold flex items-center gap-1.5 text-[#D99A32]">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    The Evidence Gate flagged items it could not verify against the original
-                    request. Please review them.
-                  </p>
-                  {brief && brief.validationReport.issues.length > 0 && (
-                    <ul className="list-disc list-inside space-y-0.5 text-[#64748B]">
-                      {brief.validationReport.issues.map((iss, idx) => (
+              {brief && !isAnalyzing && stage9Eval && stage9Eval.status === 'needs_review' && (
+                <div className="rounded-xl border-2 border-[#D99A32]/60 border-l-4 border-l-[#DC5555] bg-[#FFFBEB] p-3.5 sm:p-4 space-y-2.5 text-xs text-[#172554] shadow-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-bold flex items-start gap-1.5 text-[#B45309]">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC5555] mt-0.5" />
+                        <span>{stage9Eval.headline}</span>
+                      </p>
+                      <p className="text-[11px] text-[#64748B]">
+                        Resolving or marking flagged items as pending client clarification recalculates your Clarity Index without altering the verbatim original request.
+                      </p>
+                    </div>
+                    {stage9Eval.openContradictions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => jumpToContradiction(stage9Eval.openContradictions[0].id)}
+                        className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#DC5555] px-3 py-2 text-xs font-semibold text-white hover:bg-[#c54444] transition-colors shadow-sm"
+                      >
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        <span>
+                          Jump to Contradiction ({stage9Eval.openContradictions[0].id})
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                  {(stage9Eval.unresolvedIssues.length > 0 || stage9Eval.openContradictions.length > 0) && (
+                    <ul className="list-disc list-inside space-y-1 text-[#64748B] pt-1 border-t border-[#D99A32]/25">
+                      {stage9Eval.unresolvedIssues.map((iss, idx) => (
                         <li key={`gate-${iss.itemId ?? 'issue'}-${idx}`}>
                           <strong className="text-[#172554]">
                             {iss.itemId ? `${iss.itemId} (${iss.stage})` : iss.stage}:
@@ -1840,18 +2052,55 @@ export default function AnalysisWorkspace({
                           {iss.message}
                         </li>
                       ))}
+                      {stage9Eval.openContradictions
+                        .filter(
+                          (c) => !stage9Eval.unresolvedIssues.some((iss) => iss.itemId === c.id)
+                        )
+                        .map((c) => (
+                          <li key={`gate-con-${c.id}`}>
+                            <strong className="text-[#172554]">{c.id} (Contradiction):</strong>{' '}
+                            {c.conflictingStatements[0]} vs. {c.conflictingStatements[1]}
+                          </li>
+                        ))}
                     </ul>
                   )}
-                  {brief && brief.contradictions.length > 0 && (
-                    <ul className="list-disc list-inside space-y-0.5 text-[#64748B]">
-                      {brief.contradictions.map((c) => (
-                        <li key={`gate-con-${c.id}`}>
-                          <strong className="text-[#172554]">{c.id} (Contradiction):</strong>{' '}
-                          {c.conflictingStatements[0]} vs. {c.conflictingStatements[1]}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                </div>
+              )}
+              {brief && !isAnalyzing && stage9Eval && stage9Eval.status === 'ready_for_client' && (
+                <div className="rounded-xl border border-[#3978E8]/40 border-l-4 border-l-[#3978E8] bg-[#EFF6FF] p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs text-[#172554]">
+                  <div className="min-w-0 flex items-start gap-2">
+                    <Clock className="h-4 w-4 text-[#3978E8] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-[#1D4ED8]">Stage 9: Ready for Client</p>
+                      <p className="text-[#64748B] mt-0.5">{stage9Eval.headline}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('questions')}
+                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#3978E8]/35 bg-white px-3 py-1.5 text-xs font-semibold text-[#3978E8] hover:bg-[#3978E8]/5 transition-colors"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    Open Questions
+                  </button>
+                </div>
+              )}
+              {brief && !isAnalyzing && stage9Eval && stage9Eval.status === 'resolved' && (
+                <div className="rounded-xl border border-[#16A34A]/35 border-l-4 border-l-[#16A34A] bg-[#F0FDF4] p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs text-[#172554]">
+                  <div className="min-w-0 flex items-start gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-[#15803D]">Stage 9: Resolved</p>
+                      <p className="text-[#64748B] mt-0.5">{stage9Eval.headline}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('contradictions')}
+                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#16A34A]/35 bg-white px-3 py-1.5 text-xs font-semibold text-[#15803D] hover:bg-[#16A34A]/5 transition-colors"
+                  >
+                    View Decisions
+                  </button>
                 </div>
               )}
               {errorMessage && !isAnalyzing && (
@@ -1890,10 +2139,10 @@ export default function AnalysisWorkspace({
           ) : (
             <>
               {/* Scope Clarity Overview Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3">
                 <StatCard
                   label="Confirmed Reqs"
-                  value={brief.requirements.filter((r) => r.evidenceStatus === 'confirmed').length}
+                  value={liveClarity?.totalConfirmedRequirements ?? 0}
                   accent="text-[#16A34A]"
                 />
                 <StatCard
@@ -1903,36 +2152,54 @@ export default function AnalysisWorkspace({
                 />
                 <StatCard
                   label="Missing Info"
-                  value={brief.missingDecisions.length}
+                  value={brief.missingDecisions.filter(isMissingOpen).length}
                   accent="text-[#3978E8]"
                 />
                 <StatCard
                   label="Contradictions"
-                  value={brief.contradictions.length}
-                  accent="text-[#DC5555]"
+                  value={brief.contradictions.filter(isContradictionOpen).length}
+                  accent={
+                    brief.contradictions.filter(isContradictionOpen).length > 0
+                      ? 'text-[#DC5555]'
+                      : 'text-[#16A34A]'
+                  }
                 />
                 <div
-                  className="col-span-2 sm:col-span-1 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-sm"
-                  title={brief.clarityOverview.scoreMethodology}
+                  className="col-span-2 sm:col-span-1 min-w-0 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-sm"
+                  title={liveClarity?.scoreMethodology ?? brief.clarityOverview.scoreMethodology}
                 >
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                     Clarity Index
                   </div>
-                  <div className="mt-1 text-xl font-bold text-[#3978E8]">
-                    {brief.clarityOverview.clarityScore}/100
+                  <div className="mt-1 flex items-baseline gap-1.5 text-xl font-bold text-[#3978E8]">
+                    <span>{liveClarity?.clarityScore ?? brief.clarityOverview.clarityScore}/100</span>
+                    {stage9Eval && stage9Eval.status === 'resolved' && (
+                      <span className="text-[10px] font-semibold uppercase text-[#16A34A]">
+                        Resolved
+                      </span>
+                    )}
+                    {stage9Eval && stage9Eval.status === 'ready_for_client' && (
+                      <span className="text-[10px] font-semibold uppercase text-[#3978E8]">
+                        Queued
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* Dashboard Tabs with Sliding Pill */}
-              <div className="relative z-0 flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3">
+              {/* Dashboard Tabs with Sliding Pill (single-row scroll on narrow screens) */}
+              <div className="relative z-0 flex flex-nowrap overflow-x-auto sm:flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {TABS.map((tab) => {
                   const isActive = activeTab === tab.id;
+                  const openContraCount =
+                    tab.id === 'contradictions'
+                      ? brief.contradictions.filter(isContradictionOpen).length
+                      : 0;
                   return (
                     <button
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`relative rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      className={`relative shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                         isActive ? 'text-white' : 'text-[#64748B] hover:text-[#172554]'
                       }`}
                     >
@@ -1943,7 +2210,20 @@ export default function AnalysisWorkspace({
                           className="absolute inset-0 z-0 rounded-xl bg-[#3978E8] shadow-sm"
                         />
                       )}
-                      <span className="relative z-10">{tab.label}</span>
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        {tab.label}
+                        {openContraCount > 0 && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                              isActive
+                                ? 'bg-white/25 text-white'
+                                : 'bg-[#DC5555]/15 text-[#DC5555]'
+                            }`}
+                          >
+                            {openContraCount}
+                          </span>
+                        )}
+                      </span>
                     </button>
                   );
                 })}
@@ -2023,66 +2303,82 @@ export default function AnalysisWorkspace({
                           </ul>
                         </div>
                         <p className="text-[11px] text-[#64748B] pt-2 border-t border-[#E2E8F0]">
-                          Clarity Index Methodology: {brief.clarityOverview.scoreMethodology}
+                          Clarity Index Methodology: {liveClarity?.scoreMethodology ?? brief.clarityOverview.scoreMethodology}
                         </p>
                       </div>
 
                       {/* Evidence Validation Gate Report */}
-                      <div
-                        className={`rounded-2xl border p-4 space-y-2 shadow-sm ${
-                          brief.validationReport.needsReview
-                            ? 'border-[#D99A32]/35 bg-[#D99A32]/5'
-                            : 'border-[#16A34A]/30 bg-[#16A34A]/5'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#172554]">
-                            {brief.validationReport.needsReview ? (
-                              <AlertTriangle className="h-4 w-4 text-[#D99A32]" />
-                            ) : (
-                              <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
-                            )}
-                            Evidence Validation Gate
-                          </span>
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                              brief.validationReport.needsReview
-                                ? 'border-[#D99A32]/40 bg-white text-[#D99A32]'
-                                : 'border-[#16A34A]/35 bg-white text-[#16A34A]'
-                            }`}
-                          >
-                            {brief.validationReport.needsReview
-                              ? 'Needs Human Review'
-                              : 'All Quotes Verified'}
-                          </span>
-                        </div>
-                        {brief.validationReport.needsReview && (
+                      {stage9Eval && (
+                        <div
+                          className={`rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm ${
+                            stage9Eval.status === 'needs_review'
+                              ? 'border-2 border-[#D99A32]/60 border-l-4 border-l-[#DC5555] bg-[#FFFBEB]'
+                              : stage9Eval.status === 'ready_for_client'
+                              ? 'border border-[#3978E8]/40 border-l-4 border-l-[#3978E8] bg-[#EFF6FF]'
+                              : 'border border-[#16A34A]/35 border-l-4 border-l-[#16A34A] bg-[#F0FDF4]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#172554]">
+                              {stage9Eval.status === 'needs_review' ? (
+                                <AlertTriangle className="h-4 w-4 text-[#DC5555]" />
+                              ) : stage9Eval.status === 'ready_for_client' ? (
+                                <Clock className="h-4 w-4 text-[#3978E8]" />
+                              ) : (
+                                <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
+                              )}
+                              Evidence Validation Gate
+                            </span>
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                                stage9Eval.status === 'needs_review'
+                                  ? 'border-[#D99A32]/50 bg-white text-[#B45309]'
+                                  : stage9Eval.status === 'ready_for_client'
+                                  ? 'border-[#3978E8]/40 bg-white text-[#1D4ED8]'
+                                  : 'border-[#16A34A]/40 bg-white text-[#15803D]'
+                              }`}
+                            >
+                              {stage9Eval.label}
+                            </span>
+                          </div>
                           <p className="text-xs font-medium text-[#172554]">
-                            The Evidence Gate flagged items it could not verify against the
-                            original request. Please review them.
+                            {stage9Eval.headline}
                           </p>
-                        )}
-                        <p className="text-xs text-[#64748B]">
-                          {brief.requirements.filter((r) => r.quoteVerified).length} of{' '}
-                          {brief.requirements.length} extracted requirement(s) verified verbatim
-                          against the original client request.
-                          {brief.contradictions.length > 0
-                            ? ` ${brief.contradictions.length} contradiction(s) require client clarification.`
-                            : ''}
-                        </p>
-                        {brief.validationReport.issues.length > 0 && (
-                          <ul className="list-disc list-inside space-y-1 text-xs text-[#64748B] pt-1">
-                            {brief.validationReport.issues.map((iss, idx) => (
-                              <li key={`${iss.itemId ?? 'issue'}-${idx}`}>
-                                <strong className="text-[#172554]">
-                                  {iss.itemId ? `${iss.itemId} (${iss.stage})` : iss.stage}:
-                                </strong>{' '}
-                                {iss.message}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
+                          <p className="text-xs text-[#64748B]">
+                            {brief.requirements.filter((r) => r.quoteVerified).length} of{' '}
+                            {brief.requirements.length} extracted requirement(s) verified verbatim
+                            against the original client request.
+                          </p>
+                          {stage9Eval.openContradictions.length > 0 && (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              {stage9Eval.openContradictions.map((c) => (
+                                <button
+                                  key={`ov-jump-${c.id}`}
+                                  type="button"
+                                  onClick={() => jumpToContradiction(c.id)}
+                                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#DC5555] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#c54444] transition-colors shadow-sm"
+                                >
+                                  <AlertTriangle className="h-3.5 w-3.5" />
+                                  <span>Jump to Contradiction ({c.id})</span>
+                                  <ArrowRight className="h-3.5 w-3.5" />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {stage9Eval.unresolvedIssues.length > 0 && (
+                            <ul className="list-disc list-inside space-y-1 text-xs text-[#64748B] pt-2 border-t border-[#D99A32]/25">
+                              {stage9Eval.unresolvedIssues.map((iss, idx) => (
+                                <li key={`${iss.itemId ?? 'issue'}-${idx}`}>
+                                  <strong className="text-[#172554]">
+                                    {iss.itemId ? `${iss.itemId} (${iss.stage})` : iss.stage}:
+                                  </strong>{' '}
+                                  {iss.message}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
 
                       {/* Scope Risk Radar */}
                       <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3 shadow-sm">
@@ -2377,14 +2673,21 @@ export default function AnalysisWorkspace({
                         const key = `missing:${m.id}`;
                         const isEditing = activeEditKey === key && missingDraft?.id === m.id;
                         const isEdited = isItemEdited('missing', m.id);
+                        const mStatus: ResolutionStatus = m.resolutionStatus ?? 'open';
                         return (
                           <div
                             key={m.id}
-                            className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2 shadow-sm"
+                            className={`rounded-xl border p-4 space-y-2.5 shadow-sm transition-colors ${
+                              mStatus === 'resolved'
+                                ? 'border-[#16A34A]/35 bg-[#F0FDF4]/60'
+                                : mStatus === 'pending_client'
+                                ? 'border-[#3978E8]/35 bg-[#EFF6FF]/60'
+                                : 'border-[#E2E8F0] bg-white'
+                            }`}
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <FileSearch className="h-4 w-4 text-[#3978E8]" />
+                              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                <FileSearch className="h-4 w-4 shrink-0 text-[#3978E8]" />
                                 {!isEditing && (
                                   <span className="text-sm font-semibold text-[#172554]">
                                     {m.missingDecision}
@@ -2393,6 +2696,16 @@ export default function AnalysisWorkspace({
                                 <span className="rounded-full bg-[#3978E8]/10 border border-[#3978E8]/20 px-2 py-0.5 text-[11px] font-semibold uppercase text-[#3978E8]">
                                   {isEditing && missingDraft ? missingDraft.priority : m.priority}
                                 </span>
+                                {mStatus === 'resolved' && (
+                                  <span className="rounded-full bg-[#16A34A]/15 border border-[#16A34A]/30 px-2 py-0.5 text-[10px] font-bold uppercase text-[#15803D]">
+                                    Resolved
+                                  </span>
+                                )}
+                                {mStatus === 'pending_client' && (
+                                  <span className="rounded-full bg-[#3978E8]/15 border border-[#3978E8]/30 px-2 py-0.5 text-[10px] font-bold uppercase text-[#1D4ED8]">
+                                    Pending Client
+                                  </span>
+                                )}
                                 {isEdited && <EditedBadge />}
                               </div>
                               <ItemEditActions
@@ -2486,6 +2799,57 @@ export default function AnalysisWorkspace({
                                 <p className="text-xs text-[#3978E8] font-medium">
                                   <strong>Suggested question:</strong> {m.recommendedQuestion}
                                 </p>
+                                {m.resolutionNote && (
+                                  <p className="text-xs font-medium text-[#15803D]">
+                                    {m.resolutionNote}
+                                  </p>
+                                )}
+                                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E2E8F0]/70">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMissingResolution(
+                                        m.id,
+                                        mStatus === 'resolved' ? 'open' : 'resolved'
+                                      )
+                                    }
+                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                                      mStatus === 'resolved'
+                                        ? 'border-[#16A34A] bg-[#16A34A] text-white'
+                                        : 'border-[#16A34A]/35 bg-[#16A34A]/10 text-[#15803D] hover:bg-[#16A34A]/20'
+                                    }`}
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    {mStatus === 'resolved' ? 'Resolved' : 'Mark Resolved'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMissingResolution(
+                                        m.id,
+                                        mStatus === 'pending_client' ? 'open' : 'pending_client'
+                                      )
+                                    }
+                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                                      mStatus === 'pending_client'
+                                        ? 'border-[#3978E8] bg-[#3978E8] text-white'
+                                        : 'border-[#3978E8]/35 bg-[#3978E8]/10 text-[#1D4ED8] hover:bg-[#3978E8]/20'
+                                    }`}
+                                  >
+                                    <Clock className="h-3.5 w-3.5" />
+                                    {mStatus === 'pending_client' ? 'Pending Client' : 'Ask Client'}
+                                  </button>
+                                  {mStatus !== 'open' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setMissingResolution(m.id, 'open')}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-medium text-[#64748B] hover:text-[#172554]"
+                                    >
+                                      <RotateCcw className="h-3 w-3" />
+                                      Reopen
+                                    </button>
+                                  )}
+                                </div>
                               </>
                             )}
                           </div>
@@ -2505,32 +2869,98 @@ export default function AnalysisWorkspace({
                           const key = `contradiction:${c.id}`;
                           const isEditing = activeEditKey === key && contraDraft?.id === c.id;
                           const isEdited = isItemEdited('contradiction', c.id);
+                          const cStatus: ResolutionStatus = c.resolutionStatus ?? 'open';
+                          const isExpanded =
+                            expandedContradictions[c.id] ?? true;
+                          const isPulsing = pulsingContradictionId === c.id;
+                          const options = getContradictionResolutionOptions(c);
                           return (
                             <div
                               key={c.id}
-                              className="rounded-xl border border-[#DC5555]/30 bg-white p-4 space-y-2.5 shadow-sm"
+                              id={`contradiction-${c.id}`}
+                              className={`min-w-0 rounded-2xl border p-4 space-y-3 shadow-sm transition-all scroll-mt-24 ${
+                                isPulsing
+                                  ? 'ring-2 ring-[#DC5555] ring-offset-2 ring-offset-[#F8FAFC]'
+                                  : ''
+                              } ${
+                                cStatus === 'resolved'
+                                  ? 'border-[#16A34A]/40 bg-[#F0FDF4]/60'
+                                  : cStatus === 'pending_client'
+                                  ? 'border-[#3978E8]/40 bg-[#EFF6FF]/60'
+                                  : 'border-[#DC5555]/45 bg-white'
+                              }`}
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex flex-wrap items-center gap-2 text-[#DC5555] font-semibold text-sm">
-                                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedContradictions((prev) => ({
+                                      ...prev,
+                                      [c.id]: !(prev[c.id] ?? true),
+                                    }))
+                                  }
+                                  className="min-w-0 flex-1 flex flex-wrap items-center gap-2 text-left"
+                                  aria-expanded={isExpanded}
+                                >
+                                  {cStatus === 'resolved' ? (
+                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16A34A]" />
+                                  ) : cStatus === 'pending_client' ? (
+                                    <Clock className="h-4 w-4 shrink-0 text-[#3978E8]" />
+                                  ) : (
+                                    <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC5555]" />
+                                  )}
+                                  <span className="font-mono text-[11px] font-bold text-[#64748B]">
+                                    {c.id}
+                                  </span>
                                   {!isEditing && (
-                                    <span>
+                                    <span
+                                      className={`text-sm font-semibold ${
+                                        cStatus === 'resolved'
+                                          ? 'text-[#15803D]'
+                                          : cStatus === 'pending_client'
+                                          ? 'text-[#1D4ED8]'
+                                          : 'text-[#DC5555]'
+                                      }`}
+                                    >
                                       {c.conflictingStatements[0]} vs. {c.conflictingStatements[1]}
                                     </span>
                                   )}
-                                  <span className="rounded-full border border-[#DC5555]/25 bg-[#DC5555]/10 px-2 py-0.5 text-[10px] font-semibold uppercase">
-                                    {isEditing && contraDraft
+                                  <span
+                                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                      cStatus === 'resolved'
+                                        ? 'border-[#16A34A]/35 bg-[#16A34A]/15 text-[#15803D]'
+                                        : cStatus === 'pending_client'
+                                        ? 'border-[#3978E8]/35 bg-[#3978E8]/15 text-[#1D4ED8]'
+                                        : 'border-[#DC5555]/25 bg-[#DC5555]/10 text-[#DC5555]'
+                                    }`}
+                                  >
+                                    {cStatus === 'resolved'
+                                      ? 'Resolved'
+                                      : cStatus === 'pending_client'
+                                      ? 'Pending Client'
+                                      : isEditing && contraDraft
                                       ? contraDraft.severity.replace('_', ' ')
                                       : c.severity.replace('_', ' ')}
                                   </span>
                                   {isEdited && <EditedBadge />}
-                                </div>
+                                  <span className="text-[#64748B]">
+                                    {isExpanded ? (
+                                      <ChevronUp className="h-4 w-4" />
+                                    ) : (
+                                      <ChevronDown className="h-4 w-4" />
+                                    )}
+                                  </span>
+                                </button>
                                 <ItemEditActions
                                   isEditing={isEditing}
                                   isEdited={isEdited}
                                   canRevert={canRevertItem('contradiction', c.id)}
                                   label={c.id}
                                   onEdit={() => {
+                                    setExpandedContradictions((prev) => ({
+                                      ...prev,
+                                      [c.id]: true,
+                                    }));
                                     setContraDraft({
                                       ...c,
                                       conflictingStatements: [
@@ -2546,97 +2976,188 @@ export default function AnalysisWorkspace({
                                 />
                               </div>
 
-                              {isEditing && contraDraft ? (
-                                <div className="space-y-2">
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <input
-                                      value={contraDraft.conflictingStatements[0]}
-                                      onChange={(e) =>
-                                        setContraDraft({
-                                          ...contraDraft,
-                                          conflictingStatements: [
-                                            e.target.value,
-                                            contraDraft.conflictingStatements[1],
-                                          ],
-                                        })
-                                      }
-                                      placeholder="Statement A"
-                                      className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
-                                    />
-                                    <input
-                                      value={contraDraft.conflictingStatements[1]}
-                                      onChange={(e) =>
-                                        setContraDraft({
-                                          ...contraDraft,
-                                          conflictingStatements: [
-                                            contraDraft.conflictingStatements[0],
-                                            e.target.value,
-                                          ],
-                                        })
-                                      }
-                                      placeholder="Statement B"
-                                      className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
-                                    />
-                                  </div>
-                                  <select
-                                    value={contraDraft.severity}
-                                    onChange={(e) =>
-                                      setContraDraft({
-                                        ...contraDraft,
-                                        severity: e.target.value as ContradictionItem['severity'],
-                                      })
-                                    }
-                                    className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-xs text-[#172554]"
-                                  >
-                                    <option value="direct_conflict">direct_conflict</option>
-                                    <option value="potential_conflict">potential_conflict</option>
-                                  </select>
-                                  <textarea
-                                    value={contraDraft.whyConflict}
-                                    onChange={(e) =>
-                                      setContraDraft({
-                                        ...contraDraft,
-                                        whyConflict: e.target.value,
-                                      })
-                                    }
-                                    rows={2}
-                                    placeholder="Why they conflict"
-                                    className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:bg-white focus:outline-none"
-                                  />
-                                  <input
-                                    value={contraDraft.clarificationNeeded}
-                                    onChange={(e) =>
-                                      setContraDraft({
-                                        ...contraDraft,
-                                        clarificationNeeded: e.target.value,
-                                      })
-                                    }
-                                    placeholder="Clarification needed"
-                                    className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
-                                  />
-                                </div>
-                              ) : (
-                                <>
-                                  <p className="text-xs text-[#64748B]">{c.whyConflict}</p>
-                                  <p className="text-xs font-medium text-[#3978E8]">
-                                    Clarification needed: {c.clarificationNeeded}
-                                  </p>
-                                </>
-                              )}
+                              {isExpanded && (
+                                <div className="space-y-3">
+                                  {isEditing && contraDraft ? (
+                                    <div className="space-y-2">
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <input
+                                          value={contraDraft.conflictingStatements[0]}
+                                          onChange={(e) =>
+                                            setContraDraft({
+                                              ...contraDraft,
+                                              conflictingStatements: [
+                                                e.target.value,
+                                                contraDraft.conflictingStatements[1],
+                                              ],
+                                            })
+                                          }
+                                          placeholder="Statement A"
+                                          className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                        />
+                                        <input
+                                          value={contraDraft.conflictingStatements[1]}
+                                          onChange={(e) =>
+                                            setContraDraft({
+                                              ...contraDraft,
+                                              conflictingStatements: [
+                                                contraDraft.conflictingStatements[0],
+                                                e.target.value,
+                                              ],
+                                            })
+                                          }
+                                          placeholder="Statement B"
+                                          className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                        />
+                                      </div>
+                                      <select
+                                        value={contraDraft.severity}
+                                        onChange={(e) =>
+                                          setContraDraft({
+                                            ...contraDraft,
+                                            severity: e.target.value as ContradictionItem['severity'],
+                                          })
+                                        }
+                                        className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-xs text-[#172554]"
+                                      >
+                                        <option value="direct_conflict">direct_conflict</option>
+                                        <option value="potential_conflict">potential_conflict</option>
+                                      </select>
+                                      <textarea
+                                        value={contraDraft.whyConflict}
+                                        onChange={(e) =>
+                                          setContraDraft({
+                                            ...contraDraft,
+                                            whyConflict: e.target.value,
+                                          })
+                                        }
+                                        rows={2}
+                                        placeholder="Why they conflict"
+                                        className="w-full rounded-lg border border-[#3978E8] bg-[#F8FAFC] p-2 text-xs text-[#172554] focus:bg-white focus:outline-none"
+                                      />
+                                      <input
+                                        value={contraDraft.clarificationNeeded}
+                                        onChange={(e) =>
+                                          setContraDraft({
+                                            ...contraDraft,
+                                            clarificationNeeded: e.target.value,
+                                          })
+                                        }
+                                        placeholder="Clarification needed"
+                                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#172554] focus:border-[#3978E8] focus:bg-white focus:outline-none"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <>
+                                      <p className="text-xs text-[#64748B]">{c.whyConflict}</p>
+                                      <p className="text-xs font-medium text-[#3978E8]">
+                                        Clarification needed: {c.clarificationNeeded}
+                                      </p>
+                                    </>
+                                  )}
 
-                              <div className="flex flex-wrap gap-2">
-                                {c.sourceQuotes.map((q) => (
-                                  <button
-                                    key={q}
-                                    onClick={() => handleLocateQuote(q)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-[#DC5555]/25 bg-[#DC5555]/5 px-2.5 py-1 text-xs text-[#DC5555] hover:border-[#DC5555]"
-                                    title="Verbatim source quote (read-only)"
-                                  >
-                                    <Quote className="h-3 w-3" />
-                                    &ldquo;{q}&rdquo;
-                                  </button>
-                                ))}
-                              </div>
+                                  {/* Quick One-Click Resolution Actions */}
+                                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#172554]">
+                                        Quick Resolution Actions
+                                      </span>
+                                      {cStatus !== 'open' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => reopenContradiction(c.id)}
+                                          className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#64748B] hover:text-[#172554] transition-colors"
+                                        >
+                                          <RotateCcw className="h-3 w-3" />
+                                          Reopen Conflict
+                                        </button>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                      {options.map((opt) => {
+                                        const isSelected =
+                                          cStatus === opt.status &&
+                                          c.resolutionChoice === opt.choice;
+                                        const btnClasses =
+                                          opt.variant === 'primary'
+                                            ? isSelected
+                                              ? 'border-[#16A34A] bg-[#16A34A] text-white shadow-sm'
+                                              : 'border-[#16A34A]/40 bg-white text-[#15803D] hover:bg-[#16A34A]/10'
+                                            : opt.variant === 'secondary'
+                                            ? isSelected
+                                              ? 'border-[#172554] bg-[#172554] text-white shadow-sm'
+                                              : 'border-[#E2E8F0] bg-white text-[#172554] hover:border-[#172554]/40 hover:bg-white'
+                                            : isSelected
+                                            ? 'border-[#3978E8] bg-[#3978E8] text-white shadow-sm'
+                                            : 'border-[#3978E8]/40 bg-[#EFF6FF] text-[#1D4ED8] hover:bg-[#3978E8]/15';
+                                        return (
+                                          <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => resolveContradiction(c, opt)}
+                                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors text-left ${btnClasses}`}
+                                          >
+                                            {opt.variant === 'client' ? (
+                                              <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+                                            ) : (
+                                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                            )}
+                                            <span>{opt.label}</span>
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                    {c.resolutionChoice && (
+                                      <div
+                                        className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs ${
+                                          cStatus === 'pending_client'
+                                            ? 'border-[#3978E8]/30 bg-white text-[#1D4ED8]'
+                                            : 'border-[#16A34A]/30 bg-white text-[#15803D]'
+                                        }`}
+                                      >
+                                        <span className="min-w-0">
+                                          <strong>
+                                            {cStatus === 'pending_client'
+                                              ? 'Queued:'
+                                              : 'Working decision:'}
+                                          </strong>{' '}
+                                          {c.resolutionChoice}
+                                          {c.resolutionNote ? ` — ${c.resolutionNote}` : ''}
+                                        </span>
+                                        {cStatus === 'pending_client' && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setActiveTab('questions')}
+                                            className="shrink-0 font-semibold text-[#3978E8] hover:underline"
+                                          >
+                                            View in Questions →
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div className="space-y-1.5">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                                      Verbatim Source Quotes (Read-Only Evidence)
+                                    </span>
+                                    <div className="flex flex-wrap gap-2">
+                                      {c.sourceQuotes.map((q) => (
+                                        <button
+                                          key={q}
+                                          type="button"
+                                          onClick={() => handleLocateQuote(q)}
+                                          className="inline-flex max-w-full items-start gap-1.5 rounded-lg border border-[#DC5555]/25 bg-[#DC5555]/5 px-2.5 py-1.5 text-left text-xs text-[#DC5555] hover:border-[#DC5555] break-words"
+                                          title="Click to highlight this verbatim quote in the read-only Original Client Request"
+                                        >
+                                          <Quote className="h-3 w-3 shrink-0 mt-0.5" />
+                                          <span>&ldquo;{q}&rdquo;</span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           );
                         })

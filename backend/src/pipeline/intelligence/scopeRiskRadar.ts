@@ -17,6 +17,7 @@ export function buildScopeRiskRadar(params: {
   let idx = 1;
 
   for (const c of params.contradictions) {
+    if ((c.resolutionStatus ?? 'open') !== 'open') continue;
     risks.push({
       id: `RISK-${idx++}`,
       title: `Conflicting Expectation: ${c.conflictingStatements[0]} vs. ${c.conflictingStatements[1]}`,
@@ -28,6 +29,7 @@ export function buildScopeRiskRadar(params: {
   }
 
   for (const m of params.missingDecisions) {
+    if ((m.resolutionStatus ?? 'open') !== 'open') continue;
     if (m.priority === 'critical' || m.priority === 'high') {
       risks.push({
         id: `RISK-${idx++}`,
@@ -70,9 +72,11 @@ export function computeScopeClarity(params: {
 
   const unresolvedAmbiguities = params.ambiguities.filter((a) => !a.resolved).length;
   const applicableMissingDecisions = params.missingDecisions.filter(
-    (m) => m.isApplicableToProject
+    (m) => m.isApplicableToProject && (m.resolutionStatus ?? 'open') === 'open'
   ).length;
-  const contradictionsCount = params.contradictions.length;
+  const contradictionsCount = params.contradictions.filter(
+    (c) => (c.resolutionStatus ?? 'open') === 'open'
+  ).length;
 
   const denominator =
     totalConfirmedRequirements +
@@ -95,6 +99,6 @@ export function computeScopeClarity(params: {
     questionsRequiringAnswers: params.questions.filter((q) => !q.answered).length,
     clarityScore,
     scoreMethodology:
-      'Ratio formula: round(100 × confirmed requirements ÷ (confirmed + 3 × contradictions + unresolved ambiguities + applicable missing decisions + inferred/unverified requirements)). Returns 0 when no confirmed requirements exist. Never a validated probability of project success or AI accuracy score.',
+      'Ratio formula: round(100 × confirmed requirements ÷ (confirmed + 3 × open contradictions + unresolved ambiguities + open applicable missing decisions + inferred/unverified requirements)). Resolving or marking an item pending client clarification updates the score dynamically without modifying the original request. Never a validated probability of project success or AI accuracy score.',
   };
 }

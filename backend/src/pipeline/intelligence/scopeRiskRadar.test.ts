@@ -154,3 +154,44 @@ test('computeScopeClarity scores a clean request higher than a vague one and mat
   assert.ok(clean.clarityScore > vague.clarityScore);
   assert.match(vague.scoreMethodology, /round\(100/);
 });
+
+test('computeScopeClarity excludes resolved and pending_client contradictions and missing decisions', () => {
+  const resolved = computeScopeClarity({
+    requirements: [
+      { id: 'REQ-1', description: 'Responsive', supportingQuote: 'responsive', category: 'non_functional', evidenceStatus: 'confirmed', quoteVerified: true },
+      { id: 'REQ-2', description: 'Public catalog', supportingQuote: 'public catalog', category: 'functional', evidenceStatus: 'confirmed', quoteVerified: true },
+      { id: 'REQ-3', description: 'Stripe checkout', supportingQuote: 'Stripe checkout', category: 'technical', evidenceStatus: 'confirmed', quoteVerified: true },
+      { id: 'REQ-4', description: 'Admin panel', supportingQuote: 'admin panel', category: 'functional', evidenceStatus: 'confirmed', quoteVerified: true },
+      { id: 'REQ-5', description: 'User login', supportingQuote: 'user login', category: 'functional', evidenceStatus: 'confirmed', quoteVerified: true },
+    ],
+    ambiguities: [
+      { id: 'AMB-1', originalPhrase: 'modern', context: 'modern', whyAmbiguous: 'vague', possibleInterpretations: ['clean'], informationNeeded: 'refs', priority: 'high', resolved: false },
+      { id: 'AMB-2', originalPhrase: 'quickly', context: 'quickly', whyAmbiguous: 'vague', possibleInterpretations: ['4 weeks'], informationNeeded: 'date', priority: 'critical', resolved: false },
+      { id: 'AMB-3', originalPhrase: 'standard', context: 'standard', whyAmbiguous: 'vague', possibleInterpretations: ['cart'], informationNeeded: 'list', priority: 'critical', resolved: false },
+    ],
+    missingDecisions: [
+      { id: 'MIS-1', dimension: 'budget', missingDecision: 'Budget', whyItMatters: 'cost', impactIfUnresolved: 'risk', recommendedQuestion: 'Budget?', priority: 'critical', isApplicableToProject: true, resolutionStatus: 'open' },
+      { id: 'MIS-2', dimension: 'timeline', missingDecision: 'Timeline', whyItMatters: 'date', impactIfUnresolved: 'risk', recommendedQuestion: 'Date?', priority: 'critical', isApplicableToProject: true, resolutionStatus: 'open' },
+      { id: 'MIS-3', dimension: 'content_ownership', missingDecision: 'Content', whyItMatters: 'copy', impactIfUnresolved: 'risk', recommendedQuestion: 'Copy?', priority: 'high', isApplicableToProject: true, resolutionStatus: 'open' },
+      { id: 'MIS-4', dimension: 'third_party_services', missingDecision: 'Shipping', whyItMatters: 'ops', impactIfUnresolved: 'risk', recommendedQuestion: 'Shipping?', priority: 'high', isApplicableToProject: true, resolutionStatus: 'pending_client' },
+    ],
+    contradictions: [
+      {
+        id: 'CON-1',
+        conflictingStatements: ['Public catalog', 'Every page login'],
+        sourceQuotes: ['public catalog', 'every page login'],
+        whyConflict: 'incompatible',
+        clarificationNeeded: 'Which pages need login?',
+        severity: 'direct_conflict',
+        resolutionStatus: 'resolved',
+        resolutionChoice: 'Public catalog + login for checkout/admin',
+      },
+    ],
+    questions: [],
+  });
+
+  // confirmed=5, openContradictions=0, unresolvedAmb=3, openApplicableMissing=3, unverified=0 => denom=11 => round(500/11)=45
+  assert.equal(resolved.totalConfirmedRequirements, 5);
+  assert.equal(resolved.contradictionsFound, 0);
+  assert.equal(resolved.clarityScore, 45);
+});

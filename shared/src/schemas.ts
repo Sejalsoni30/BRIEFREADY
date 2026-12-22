@@ -137,6 +137,13 @@ export const MissingDimensionSchema = z.preprocess(
 );
 export type MissingDimension = z.infer<typeof MissingDimensionSchema>;
 
+export const ResolutionStatusSchema = z.enum([
+  'open',
+  'resolved',
+  'pending_client',
+]);
+export type ResolutionStatus = z.infer<typeof ResolutionStatusSchema>;
+
 export const MissingDecisionSchema = z.object({
   id: z.string().min(1),
   dimension: MissingDimensionSchema,
@@ -146,6 +153,8 @@ export const MissingDecisionSchema = z.object({
   recommendedQuestion: z.string().min(1),
   priority: PriorityLevelSchema,
   isApplicableToProject: z.boolean().default(true),
+  resolutionStatus: ResolutionStatusSchema.optional(),
+  resolutionNote: z.string().optional(),
 });
 export type MissingDecision = z.infer<typeof MissingDecisionSchema>;
 
@@ -165,6 +174,9 @@ export const ContradictionItemSchema = z.object({
   whyConflict: z.string().min(1),
   clarificationNeeded: z.string().min(1),
   severity: z.enum(['direct_conflict', 'potential_conflict']),
+  resolutionStatus: ResolutionStatusSchema.optional(),
+  resolutionChoice: z.string().optional(),
+  resolutionNote: z.string().optional(),
 });
 export type ContradictionItem = z.infer<typeof ContradictionItemSchema>;
 
@@ -364,7 +376,15 @@ export type AnalyzeRequestPayload = z.infer<typeof AnalyzeRequestPayloadSchema>;
 export const PipelineStageStatusSchema = z.object({
   stageNumber: z.number().int().min(1).max(10),
   stageName: z.string().min(1),
-  status: z.enum(['pending', 'running', 'completed', 'failed', 'needs_review']),
+  status: z.enum([
+    'pending',
+    'running',
+    'completed',
+    'failed',
+    'needs_review',
+    'resolved',
+    'ready_for_client',
+  ]),
   durationMs: z.number().nonnegative().optional(),
   message: z.string().optional(),
 });

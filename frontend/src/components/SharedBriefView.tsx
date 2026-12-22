@@ -194,9 +194,9 @@ export default function SharedBriefView({ shareId, onGoHome }: SharedBriefViewPr
               <p className="text-sm text-[#64748B] leading-relaxed">{shared.brief.overview.summary}</p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
                 <MiniStat label="Confirmed Reqs" value={shared.brief.requirements.filter((r) => r.evidenceStatus === 'confirmed').length} color="text-[#16A34A]" />
-                <MiniStat label="Ambiguities" value={shared.brief.ambiguities.length} color="text-[#D99A32]" />
-                <MiniStat label="Missing Decisions" value={shared.brief.missingDecisions.length} color="text-[#3978E8]" />
-                <MiniStat label="Contradictions" value={shared.brief.contradictions.length} color="text-[#DC5555]" />
+                <MiniStat label="Ambiguities" value={shared.brief.ambiguities.filter((a) => !a.resolved).length} color="text-[#D99A32]" />
+                <MiniStat label="Missing Decisions" value={shared.brief.missingDecisions.filter((m) => (m.resolutionStatus ?? 'open') === 'open').length} color="text-[#3978E8]" />
+                <MiniStat label="Open Contradictions" value={shared.brief.contradictions.filter((c) => (c.resolutionStatus ?? 'open') === 'open').length} color="text-[#DC5555]" />
               </div>
             </div>
 
@@ -245,17 +245,47 @@ export default function SharedBriefView({ shareId, onGoHome }: SharedBriefViewPr
                   <AlertTriangle className="h-4 w-4" />
                   Contradictions Found
                 </h2>
-                {shared.brief.contradictions.map((c) => (
-                  <div key={c.id} className="rounded-xl border border-[#DC5555]/25 bg-[#DC5555]/5 p-3.5 space-y-1.5">
-                    <p className="text-sm font-semibold text-[#172554]">
-                      {c.conflictingStatements[0]} vs. {c.conflictingStatements[1]}
-                    </p>
-                    <p className="text-xs text-[#64748B]">{c.whyConflict}</p>
-                    <p className="text-xs font-medium text-[#3978E8]">
-                      Clarification needed: {c.clarificationNeeded}
-                    </p>
-                  </div>
-                ))}
+                {shared.brief.contradictions.map((c) => {
+                  const status = c.resolutionStatus ?? 'open';
+                  return (
+                    <div
+                      key={c.id}
+                      className={`rounded-xl border p-3.5 space-y-1.5 ${
+                        status === 'resolved'
+                          ? 'border-[#16A34A]/30 bg-[#F0FDF4]'
+                          : status === 'pending_client'
+                          ? 'border-[#3978E8]/30 bg-[#EFF6FF]'
+                          : 'border-[#DC5555]/25 bg-[#DC5555]/5'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-[#172554]">
+                          {c.conflictingStatements[0]} vs. {c.conflictingStatements[1]}
+                        </p>
+                        {status !== 'open' && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              status === 'resolved'
+                                ? 'bg-[#16A34A]/15 text-[#15803D]'
+                                : 'bg-[#3978E8]/15 text-[#1D4ED8]'
+                            }`}
+                          >
+                            {status === 'resolved' ? 'Resolved' : 'Pending Client'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#64748B]">{c.whyConflict}</p>
+                      {c.resolutionChoice && (
+                        <p className="text-xs font-semibold text-[#15803D]">
+                          Decision: {c.resolutionChoice}
+                        </p>
+                      )}
+                      <p className="text-xs font-medium text-[#3978E8]">
+                        Clarification needed: {c.clarificationNeeded}
+                      </p>
+                    </div>
+                  );
+                })}
               </section>
             )}
 
