@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // BriefReady saved brief sessions (keyed by unguessable UUID)
+    match /briefs/{briefId} {
+      // Prevent scraping/enumerating all briefs in the collection
+      allow list: if false;
+
+      // Exact document fetch by UUID only
+      allow get: if briefId.size() >= 16 && briefId.size() <= 80;
+
+      // Helper: validate allowed fields and size limits
+      function isValidBriefSession(data) {
+        return data.keys().hasAll([
+            'id',
+            'originalRequest',
+            'brief',
+            'baseline',
+            'editedMap',
+            'updatedAt',
+            'createdAt',
+            'schemaVersion'
+          ])
+          && data.keys().hasOnly([
+            'id',
+            'title',
+            'originalRequest',
+            'brief',
+            'baseline',
+            'editedMap',
+            'updatedAt',
+            'createdAt',
+            'schemaVersion'
+          ])
+          && data.id is string
+          && data.id == briefId
+          && data.originalRequest is string
+          && data.originalRequest.size() >= 10
+          && data.originalRequest.size() <= 20000
+          && data.brief is map
+          && data.baseline is map
+          && data.editedMap is map
+          && data.schemaVersion == 1
+          && data.createdAt is string
+          && data.updatedAt is string;
+      }
+
+      allow create: if briefId.size() >= 16
+        && briefId.size() <= 80
+        && isValidBriefSession(request.resource.data);
+
+      // Enforce BriefReady's Core Principle at the database level:
+      // originalRequest and baseline cannot be overwritten on update.
+      allow update: if isValidBriefSession(request.resource.data)
+        && request.resource.data.originalRequest == resource.data.originalRequest
+        && request.resource.data.baseline == resource.data.baseline
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if briefId.size() >= 16 && briefId.size() <= 80;
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

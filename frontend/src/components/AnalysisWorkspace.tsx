@@ -5,8 +5,11 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Copy,
   Download,
+  History,
   AlertTriangle,
   HelpCircle,
   Layers,
@@ -55,6 +58,16 @@ import type {
 } from '@briefready/shared';
 import { EXAMPLE_PRESETS, DEMO_EXAMPLE_BRIEF } from '../data/examplePresets.js';
 import { apiUrl } from '../lib/api.js';
+import {
+  deleteBriefFromCloud,
+  isCloudDbEnabled,
+  loadBriefFromCloud,
+  loadLocalBriefIndex,
+  makeCloudSafeBriefId,
+  saveBriefToCloud,
+  type CloudSyncStatus,
+  type SavedBriefIndexEntry,
+} from '../lib/briefStore.js';
 
 interface AnalysisWorkspaceProps {
   initialBrief: ProjectBrief | null;
@@ -145,6 +158,15 @@ export default function AnalysisWorkspace({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [unlockNewRequest, setUnlockNewRequest] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
+    isCloudDbEnabled() ? 'idle' : 'disabled'
+  );
+  const [savedBriefs, setSavedBriefs] = useState<SavedBriefIndexEntry[]>(() =>
+    loadLocalBriefIndex()
+  );
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const cloudSyncReadyRef = useRef(false);
+  const cloudSaveTimerRef = useRef<number | null>(null);
 
   const [baselineBrief, setBaselineBrief] = useState<ProjectBrief | null>(() => {
     const active =
@@ -245,6 +267,91 @@ export default function AnalysisWorkspace({
     }
   }, [brief, editedMap, baselineBrief]);
 
+  // Debounced auto-sync edits of saved/analyzed briefs to Cloud Firestore
+  useEffect(() => {
+    if (!isCloudDbEnabled() || !brief || !baselineBrief || baselineBrief.id !== brief.id) {
+      return;
+    }
+    if (!cloudSyncReadyRef.current) {
+      cloudSyncReadyRef.current = true;
+      return;
+    }
+    // Skip auto-uploading unedited demo examples
+    if (
+      brief.id.startsWith('example-brief') &&
+      Object.keys(editedMap).length === 0
+    ) {
+      return;
+    }
+
+    if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current);
+    cloudSaveTimerRef.current = window.setTimeout(async () => {
+      setCloudStatus('saving');
+      const res = await saveBriefToCloud({ brief, baseline: baselineBrief, editedMap });
+      if (res.ok) {
+        setCloudStatus('synced');
+        setSavedBriefs(loadLocalBriefIndex());
+      } else {
+        setCloudStatus('error');
+      }
+    }, 900);
+
+    return () => {
+      if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current);
+    };
+  }, [brief, baselineBrief, editedMap]);
+
+  const triggerCloudSave = async (
+    targetBrief: ProjectBrief,
+    targetBaseline: ProjectBrief,
+    targetEdited: Record<string, boolean>,
+    toastOnSuccess = false
+  ) => {
+    if (!isCloudDbEnabled()) return;
+    setCloudStatus('saving');
+    const res = await saveBriefToCloud({
+      brief: targetBrief,
+      baseline: targetBaseline,
+      editedMap: targetEdited,
+    });
+    if (res.ok) {
+      setCloudStatus('synced');
+      setSavedBriefs(loadLocalBriefIndex());
+      if (toastOnSuccess) showToast('Saved brief to Cloud Firestore');
+    } else {
+      setCloudStatus('error');
+      if (toastOnSuccess) {
+        showToast('Cloud save unavailable — kept safely in browser storage');
+      }
+    }
+  };
+
+  const handleOpenSavedBrief = async (entry: SavedBriefIndexEntry) => {
+    setHistoryOpen(false);
+    const loaded = await loadBriefFromCloud(entry.id);
+    if (!loaded) {
+      showToast('Could not load brief from Cloud Firestore');
+      return;
+    }
+    cloudSyncReadyRef.current = false;
+    setBrief(loaded.brief);
+    setBaselineBrief(loaded.baseline);
+    setEditedMap(loaded.editedMap ?? {});
+    setRequestText(loaded.originalRequest);
+    setUnlockNewRequest(false);
+    cancelActiveEdit();
+    setHasPipelineRun(false);
+    setActiveTab('overview');
+    setCloudStatus('synced');
+    showToast(`Loaded "${entry.title}"`);
+  };
+
+  const handleDeleteSavedBrief = async (id: string) => {
+    await deleteBriefFromCloud(id);
+    setSavedBriefs(loadLocalBriefIndex());
+    showToast('Removed brief from saved history');
+  };
+
   const cancelActiveEdit = () => {
     setActiveEditKey(null);
     setReqDraft(null);
@@ -257,19 +364,25 @@ export default function AnalysisWorkspace({
     setEditingCriterion(null);
   };
 
-  const applyNewBriefSession = (data: ProjectBrief) => {
-    const clone = structuredClone(data);
-    setBrief(clone);
-    setBaselineBrief(structuredClone(data));
+  const applyNewBriefSession = (data: ProjectBrief, persistToCloud = false) => {
+    const safeId = persistToCloud ? makeCloudSafeBriefId(data.id) : data.id;
+    const normalized: ProjectBrief = { ...structuredClone(data), id: safeId };
+    const baseClone = structuredClone(normalized);
+    cloudSyncReadyRef.current = false;
+    setBrief(normalized);
+    setBaselineBrief(baseClone);
     setEditedMap({});
-    setRequestText(data.originalRequest);
+    setRequestText(normalized.originalRequest);
     setUnlockNewRequest(false);
     cancelActiveEdit();
     try {
-      localStorage.setItem(`briefready_baseline_${data.id}`, JSON.stringify(data));
-      localStorage.setItem(`briefready_edits_${data.id}`, JSON.stringify({}));
+      localStorage.setItem(`briefready_baseline_${normalized.id}`, JSON.stringify(baseClone));
+      localStorage.setItem(`briefready_edits_${normalized.id}`, JSON.stringify({}));
     } catch {
       // Ignore storage quota errors
+    }
+    if (persistToCloud && isCloudDbEnabled()) {
+      void triggerCloudSave(normalized, baseClone, {});
     }
   };
 
@@ -481,7 +594,7 @@ export default function AnalysisWorkspace({
               throw new Error(errPayload.error || 'Pipeline stage failed');
             } else if (eventLine === 'complete') {
               const data = JSON.parse(dataLine) as ProjectBrief;
-              applyNewBriefSession(data);
+              applyNewBriefSession(data, true);
               setActiveTab('overview');
               showToast('Analysis complete — ready to edit and export');
             }
@@ -489,7 +602,7 @@ export default function AnalysisWorkspace({
         }
       } else {
         const data = (await response.json()) as ProjectBrief;
-        applyNewBriefSession(data);
+        applyNewBriefSession(data, true);
         setActiveTab('overview');
         showToast('Analysis complete — ready to edit and export');
       }
@@ -1117,6 +1230,108 @@ export default function AnalysisWorkspace({
           </div>
 
           <div className="flex items-center gap-3">
+            {isCloudDbEnabled() && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    cloudStatus === 'synced'
+                      ? 'border-[#69B9AD]/45 bg-[#69B9AD]/10 text-[#172554]'
+                      : cloudStatus === 'saving'
+                      ? 'border-[#3978E8]/35 bg-[#3978E8]/10 text-[#3978E8]'
+                      : cloudStatus === 'error'
+                      ? 'border-[#D99A32]/40 bg-[#D99A32]/10 text-[#D99A32]'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#172554]'
+                  }`}
+                  title="Cloud Firestore sync & saved briefs"
+                >
+                  {cloudStatus === 'error' ? (
+                    <CloudOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Cloud className="h-3.5 w-3.5 text-[#3978E8]" />
+                  )}
+                  <span className="hidden md:inline">
+                    {cloudStatus === 'saving'
+                      ? 'Syncing...'
+                      : cloudStatus === 'synced'
+                      ? 'Cloud Saved'
+                      : cloudStatus === 'error'
+                      ? 'Local Only'
+                      : 'Saved Briefs'}
+                  </span>
+                  {savedBriefs.length > 0 && (
+                    <span className="rounded-full bg-[#3978E8]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#3978E8]">
+                      {savedBriefs.length}
+                    </span>
+                  )}
+                </button>
+
+                {historyOpen && (
+                  <div className="absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-2xl z-40 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#172554]">
+                        <History className="h-3.5 w-3.5 text-[#3978E8]" />
+                        Saved in Firestore
+                      </span>
+                      {brief && baselineBrief && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const safeId = makeCloudSafeBriefId(brief.id);
+                            const nextBrief = { ...brief, id: safeId };
+                            const nextBase = { ...baselineBrief, id: safeId };
+                            setBrief(nextBrief);
+                            setBaselineBrief(nextBase);
+                            void triggerCloudSave(nextBrief, nextBase, editedMap, true);
+                          }}
+                          className="rounded-md bg-[#3978E8]/10 px-2 py-1 text-[10px] font-semibold text-[#3978E8] hover:bg-[#3978E8]/20"
+                        >
+                          Save Current
+                        </button>
+                      )}
+                    </div>
+                    {savedBriefs.length === 0 ? (
+                      <p className="text-xs text-[#64748B] py-2">
+                        No saved briefs yet. Run an analysis or click &ldquo;Save Current&rdquo;
+                        to persist to Cloud Firestore.
+                      </p>
+                    ) : (
+                      <ul className="max-h-56 overflow-y-auto space-y-1.5">
+                        {savedBriefs.map((entry) => (
+                          <li
+                            key={entry.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenSavedBrief(entry)}
+                              className="text-left min-w-0 flex-1"
+                            >
+                              <div className="text-xs font-semibold text-[#172554] truncate hover:text-[#3978E8]">
+                                {entry.title}
+                              </div>
+                              <div className="text-[10px] text-[#64748B]">
+                                {new Date(entry.updatedAt).toLocaleString()}
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteSavedBrief(entry.id)}
+                              className="text-[#94A3B8] hover:text-[#DC5555] shrink-0 p-1"
+                              title="Remove saved brief"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <span
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
                 backendHealthy

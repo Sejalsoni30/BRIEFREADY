@@ -116,7 +116,7 @@ clarityScore = round(
 | **Backend** | Node.js (ESM), Express 4.21, TypeScript 5.7, `cors`, `dotenv`, `tsx` |
 | **AI / LLM** | Google Gemini API via `@google/genai` (`^3.11.1`, default model `gemini-3.5-flash-lite` + fallback chain) |
 | **Validation & Contracts** | Zod (`^3.24.2`) shared via `@briefready/shared` |
-| **Persistence (MVP)** | Browser `localStorage` + JSON/Markdown export |
+| **Persistence** | Cloud Firestore (`firebase` Web SDK, optional — requires `VITE_FIREBASE_*` env vars) + browser `localStorage` cache/fallback & JSON/Markdown export |
 | **Database (MongoDB)** | **Not implemented.** `MONGODB_URI` is reserved in `.env.example` as an optional future placeholder only. |
 | **Testing & Tooling** | Node.js built-in test runner (`node --test`), `node:assert/strict`, npm workspaces |
 | **Deployment** | Vercel (`frontend/vercel.json`) + Render (`render.yaml`) |
@@ -193,12 +193,14 @@ flowchart TB
 ```text
 BRIEFREADY/
 ├── .env.example
+├── firestore.rules                             # Strict Firestore security rules
 ├── render.yaml                                 # Render backend blueprint
 ├── package.json                                # npm workspaces root
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── DEPLOYMENT.md
-│   └── EVALUATION.md
+│   ├── EVALUATION.md
+│   └── FIRESTORE_SETUP.md                      # Firestore setup & key security guide
 ├── shared/src/
 │   ├── index.ts
 │   ├── schemas.ts                              # Zod schemas & API contracts
@@ -216,10 +218,14 @@ BRIEFREADY/
 │       ├── validation/                         # evidenceValidator.ts + .test.ts
 │       └── stages/                             # stage1–stage9, askBriefReady, scopeComparison
 └── frontend/
+    ├── .env.example                            # Placeholder frontend env vars
     ├── vercel.json                             # Vercel frontend config
     └── src/
         ├── App.tsx                             # Health polling & Render wake-up UX
-        ├── lib/api.ts                          # VITE_API_BASE_URL helper
+        ├── lib/
+        │   ├── api.ts                          # VITE_API_BASE_URL helper
+        │   ├── firebase.ts                     # Env-driven Firebase initialization
+        │   └── briefStore.ts                   # Cloud Firestore + localStorage sync
         ├── data/examplePresets.ts
         └── components/
             ├── BriefReadyLogo.tsx
@@ -248,9 +254,16 @@ RATE_LIMIT_MAX_REQUESTS=20
 MONGODB_URI=
 ```
 
-### Frontend (Vercel)
+### Frontend (`frontend/.env.local` / Vercel)
 ```env
 VITE_API_BASE_URL=https://briefready-dwy9.onrender.com
+# Optional Cloud Firestore persistence (see docs/FIRESTORE_SETUP.md)
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
 ```
 
 ---
