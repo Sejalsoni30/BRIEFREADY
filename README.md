@@ -116,7 +116,7 @@ clarityScore = round(
 | **Backend** | Node.js (ESM), Express 4.21, TypeScript 5.7, `cors`, `dotenv`, `tsx` |
 | **AI / LLM** | Google Gemini API via `@google/genai` (`^3.11.1`, default model `gemini-3.5-flash-lite` + fallback chain) |
 | **Validation & Contracts** | Zod (`^3.24.2`) shared via `@briefready/shared` |
-| **Persistence** | Cloud Firestore (`firebase` Web SDK, optional — requires `VITE_FIREBASE_*` env vars) + browser `localStorage` cache/fallback & JSON/Markdown export |
+| **Persistence** | Cloud Firestore via **backend-only `firebase-admin`** (`POST /api/projects`, versioned `v1`/`v2`, `/share/:shareId` read-only links) + browser `localStorage` cache |
 | **Database (MongoDB)** | **Not implemented.** `MONGODB_URI` is reserved in `.env.example` as an optional future placeholder only. |
 | **Testing & Tooling** | Node.js built-in test runner (`node --test`), `node:assert/strict`, npm workspaces |
 | **Deployment** | Vercel (`frontend/vercel.json`) + Render (`render.yaml`) |
@@ -221,17 +221,17 @@ BRIEFREADY/
     ├── .env.example                            # Placeholder frontend env vars
     ├── vercel.json                             # Vercel frontend config
     └── src/
-        ├── App.tsx                             # Health polling & Render wake-up UX
+        ├── App.tsx                             # /share/:shareId routing & Render wake-up UX
         ├── lib/
         │   ├── api.ts                          # VITE_API_BASE_URL helper
-        │   ├── firebase.ts                     # Env-driven Firebase initialization
-        │   └── briefStore.ts                   # Cloud Firestore + localStorage sync
+        │   └── projectApi.ts                   # Backend project/version/share API client
         ├── data/examplePresets.ts
         └── components/
             ├── BriefReadyLogo.tsx
             ├── BriefItemControls.tsx           # EditedBadge, Edit/Save/Cancel/Revert, Toast
             ├── DocumentIntelligenceBg.tsx
             ├── LandingPage.tsx
+            ├── SharedBriefView.tsx             # Public read-only /share/:shareId view
             ├── TermsModal.tsx
             └── AnalysisWorkspace.tsx
 ```
@@ -250,20 +250,15 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 MAX_REQUEST_CHARS=20000
 RATE_LIMIT_WINDOW_MS=60000
 RATE_LIMIT_MAX_REQUESTS=20
+# Backend-only Firestore credentials (see docs/FIRESTORE_SETUP.md)
+FIREBASE_SERVICE_ACCOUNT_JSON=
 # Not implemented in MVP; reserved for optional future persistence
 MONGODB_URI=
 ```
 
-### Frontend (`frontend/.env.local` / Vercel)
+### Frontend (Vercel)
 ```env
 VITE_API_BASE_URL=https://briefready-dwy9.onrender.com
-# Optional Cloud Firestore persistence (see docs/FIRESTORE_SETUP.md)
-VITE_FIREBASE_API_KEY=
-VITE_FIREBASE_AUTH_DOMAIN=
-VITE_FIREBASE_PROJECT_ID=
-VITE_FIREBASE_STORAGE_BUCKET=
-VITE_FIREBASE_MESSAGING_SENDER_ID=
-VITE_FIREBASE_APP_ID=
 ```
 
 ---
@@ -272,10 +267,18 @@ VITE_FIREBASE_APP_ID=
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | Server status, `llmConfigured` flag, and active Gemini model. |
+| `GET` | `/api/health` | Server status, `llmConfigured`, `dbConfigured`, and active Gemini model. |
 | `POST` | `/api/analyze` | Runs the 9-stage pipeline + Evidence Gate (`?stream=true` streams SSE `stage`, `error`, and `complete` events). |
 | `POST` | `/api/ask` | Grounded Q&A over an analyzed `ProjectBrief`, separating `evidenceQuotes` from `inferences`. |
 | `POST` | `/api/compare` | Compares `originalRequest` vs. `updatedRequest` for added, removed, and modified requirements. |
+| `POST` | `/api/projects` | Saves brief as `v1` in Firestore, returning `projectId` + private `editToken` (SHA-256 hashed in DB). |
+| `GET` | `/api/projects/:projectId/versions` | Lists saved versions (`X-Edit-Token` required). |
+| `GET` | `/api/projects/:projectId/versions/:version` | Loads a saved version (`X-Edit-Token` required). |
+| `PATCH` | `/api/projects/:projectId/versions/:version` | Updates edits while keeping `originalRequest` & `baseline` immutable (`X-Edit-Token` required). |
+| `POST` | `/api/projects/:projectId/versions` | Saves an updated analysis as next version `v(N+1)` (`X-Edit-Token` required). |
+| `POST` | `/api/projects/:projectId/compare` | Compares two saved Firestore versions (`X-Edit-Token` required). |
+| `POST` | `/api/projects/:projectId/shares` | Creates a random read-only share ID (`X-Edit-Token` required). |
+| `GET` | `/api/shares/:shareId` | Public read-only fetch for `/share/:shareId` (no login, no edit token). |
 
 ---
 

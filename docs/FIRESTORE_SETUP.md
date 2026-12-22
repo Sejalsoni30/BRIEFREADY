@@ -1,47 +1,66 @@
-# BriefReady — Cloud Firestore Setup & Security Guide
+# BriefReady — Firestore Backend Setup & Security Guide
 
-BriefReady supports **Cloud Firestore** to persist analyzed briefs, immutable AI baselines, and inline edits across sessions while keeping `localStorage` as an instant cache and offline fallback.
+BriefReady performs **all Cloud Firestore reads and writes through the Express backend using `firebase-admin`**, never directly from the browser.
 
-> **Important Security Note:** Firebase web configuration values (`VITE_FIREBASE_*`) are intentionally **not committed to GitHub**. Store them only in `frontend/.env.local` (gitignored) and in your **Vercel Environment Variables**. Because Vite bundles `VITE_*` variables into the client JS, **real database security is enforced by Firestore Security Rules and Google Cloud API key referrer restrictions**, not by hiding the Firebase web config alone.
+This architecture:
+1. Keeps Firestore rules **100% locked** (`allow read, write: if false;`).
+2. Reuses the backend's rate limiter and Zod validation middleware.
+3. Keeps your Firebase service-account key strictly on **Render** (never in frontend JS or GitHub).
+4. Supports **private edit tokens** (SHA-256 hashed in Firestore), **versioned project history** (`v1`, `v2`, ...), **Firestore-backed Scope Compare**, and **public read-only share links** (`/share/<shareId>`).
 
 ---
 
-## 1. Local Configuration (`frontend/.env.local`)
+## Step 1: Lock Firestore Rules
 
-Copy `frontend/.env.example` to `frontend/.env.local` (already gitignored via `.gitignore`):
+1. Open **Firebase Console → Firestore Database → Rules**.
+2. Paste the contents of [`firestore.rules`](../firestore.rules):
 
-```env
-VITE_FIREBASE_API_KEY=your_firebase_api_key
-VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=your_project_id
-VITE_FIREBASE_STORAGE_BUCKET=your_project.firebasestorage.app
-VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-VITE_FIREBASE_APP_ID=your_app_id
+```firestore
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
 ```
 
-## 2. Vercel Deployment Configuration
+3. Click **Publish**.
 
-In **Vercel -> Project Settings -> Environment Variables**, add the 6 `VITE_FIREBASE_*` keys above for **Production** (and Preview if desired), then trigger a redeploy.
+---
 
-## 3. Publish Strict Firestore Security Rules
+## Step 2: Generate a Firebase Service Account Key
 
-1. Open **Firebase Console -> Firestore Database -> Rules**.
-2. Paste the contents of [`firestore.rules`](../firestore.rules) from this repository and click **Publish**.
+1. Open **Firebase Console → Project Settings → Service accounts**.
+2. Click **Generate new private key** to download a JSON file.
+3. **NEVER commit this JSON file to GitHub.**
 
-What [`firestore.rules`](../firestore.rules) enforces:
-- **`allow list: if false;`** — Prevents anyone from scraping or enumerating all saved briefs.
-- **Unguessable UUID document IDs** (`briefs/{briefId}` with `size >= 16`).
-- **Schema & size validation** (`originalRequest` between 10 and 20,000 chars, strict field allow-list, `schemaVersion == 1`).
-- **Immutability of `originalRequest` and `baseline`** on updates — BriefReady's Core Principle enforced at the database layer.
-- **Default deny** for all other collections/paths.
+---
 
-> **Optional Upgrade (Multi-Device Per-User Isolation):** If you later enable **Firebase Authentication** (Anonymous or Google Sign-In), add an `ownerUid` field to saved documents and tighten `allow get, update, delete` to `request.auth != null && request.auth.uid == resource.data.ownerUid`.
+## Step 3: Set `FIREBASE_SERVICE_ACCOUNT_JSON` on Render (and Local `.env`)
 
-## 4. Restrict Your Firebase API Key (Recommended)
+- **On Render:** Open your backend service (`briefready-dwy9`) → **Environment** → add:
+  - Key: `FIREBASE_SERVICE_ACCOUNT_JSON`
+  - Value: Paste the **entire JSON** from Step 2 (or its base64-encoded string — the backend accepts both!).
+- **Locally (`.env`, gitignored):**
+  - Put `FIREBASE_SERVICE_ACCOUNT_JSON={...}` on a single line (or base64-encoded) in root `.env`.
+- Verify via `GET https://briefready-dwy9.onrender.com/api/health` — it will report `"dbConfigured": true`.
 
-In **Google Cloud Console -> APIs & Services -> Credentials**:
-1. Select your Firebase Browser API key.
-2. Under **Application restrictions**, choose **Websites (HTTP referrers)** and add:
-   - `https://frontend-19dh.vercel.app/*`
-   - `http://localhost:5173/*`
-3. Under **API restrictions**, restrict it to the Firebase APIs your project uses (e.g., **Cloud Firestore API**, **Firebase Installations API**).
+---
+
+## Step 4: How the 5-Step Flow Works
+
+1. **Analyze** a client request as usual in the workspace.
+2. **Save project** (`POST /api/projects`) — Backend saves `versions/1` in Firestore, returns `{ projectId, editToken }`. Browser stores the private `editToken` in `localStorage`. Only the SHA-256 hash is stored in Firestore.
+3. **Save v2 & Compare** (`POST /api/projects/:projectId/versions` + `POST /api/projects/:projectId/compare`) — Client replies; paste updated request and click **Save as v2 & Compare**. Backend stores `versions/2` and compares `v1` and `v2` directly from Firestore.
+4. **Share** (`POST /api/projects/:projectId/shares`) — Backend creates a random URL-safe `shareId` and returns `https://frontend-19dh.vercel.app/share/<shareId>`.
+5. **Client opens link** (`GET /api/shares/:shareId`) — Backend reads Firestore and returns the brief **read-only** with no login and no edit token exposure.
+
+---
+
+## Firestore Document Structure
+
+- `projects/{projectId}` — `{ id, title, editTokenHash, latestVersion, createdAt, updatedAt }`
+- `projects/{projectId}/versions/{version}` — `{ projectId, version, title, originalRequest, brief, baseline, editedMap, createdAt, updatedAt }` *(one version per document, immutable `originalRequest` and `baseline`)*
+- `shares/{shareId}` — `{ shareId, projectId, version, createdAt, revoked }`

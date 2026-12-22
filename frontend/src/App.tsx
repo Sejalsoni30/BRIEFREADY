@@ -2,16 +2,30 @@ import { useEffect, useState } from 'react';
 import type { ProjectBrief } from '@briefready/shared';
 import LandingPage from './components/LandingPage.js';
 import AnalysisWorkspace from './components/AnalysisWorkspace.js';
+import SharedBriefView from './components/SharedBriefView.js';
 import { DEMO_EXAMPLE_BRIEF } from './data/examplePresets.js';
 import { apiUrl } from './lib/api.js';
 
 type ActiveView = 'landing' | 'workspace';
 
+function getShareIdFromPath(): string | null {
+  const match = window.location.pathname.match(/^\/share\/([A-Za-z0-9_-]{8,64})\/?$/);
+  return match ? match[1] : null;
+}
+
 export default function App() {
+  const [shareId, setShareId] = useState<string | null>(() => getShareIdFromPath());
   const [view, setView] = useState<ActiveView>('landing');
   const [initialBrief, setInitialBrief] = useState<ProjectBrief | null>(null);
   const [backendHealthy, setBackendHealthy] = useState<boolean | null>(null);
   const [backendWaking, setBackendWaking] = useState(false);
+  const [dbConfigured, setDbConfigured] = useState(false);
+
+  useEffect(() => {
+    const onPopState = () => setShareId(getShareIdFromPath());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,11 +39,13 @@ export default function App() {
       }, 3000);
 
       fetch(apiUrl('/api/health'))
-        .then((res) => {
+        .then(async (res) => {
           window.clearTimeout(wakeTimer);
           if (cancelled) return;
           if (res.ok) {
+            const data = (await res.json().catch(() => ({}))) as { dbConfigured?: boolean };
             setBackendHealthy(true);
+            setDbConfigured(Boolean(data.dbConfigured));
             setBackendWaking(false);
           } else {
             throw new Error(`HTTP ${res.status}`);
@@ -57,6 +73,19 @@ export default function App() {
     };
   }, []);
 
+  if (shareId) {
+    return (
+      <SharedBriefView
+        shareId={shareId}
+        onGoHome={() => {
+          window.history.pushState({}, '', '/');
+          setShareId(null);
+          setView('landing');
+        }}
+      />
+    );
+  }
+
   const handleStartAnalyzing = () => {
     setInitialBrief(null);
     setView('workspace');
@@ -75,6 +104,7 @@ export default function App() {
         initialBrief={initialBrief}
         backendHealthy={backendHealthy}
         backendWaking={backendWaking}
+        dbConfigured={dbConfigured}
         onBackToLanding={() => setView('landing')}
       />
     );

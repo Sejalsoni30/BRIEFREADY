@@ -13,6 +13,8 @@ const EnvSchema = z.object({
   MAX_REQUEST_CHARS: z.coerce.number().int().positive().default(20000),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(20),
+  FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional().default(''),
+  FIREBASE_PROJECT_ID: z.string().optional().default(''),
   MONGODB_URI: z.string().optional().default(''),
 });
 

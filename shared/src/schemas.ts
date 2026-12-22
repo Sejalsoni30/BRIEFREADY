@@ -403,3 +403,106 @@ export const ScopeComparisonResultSchema = z.object({
   potentialScopeImpact: z.string(),
 });
 export type ScopeComparisonResult = z.infer<typeof ScopeComparisonResultSchema>;
+
+// ============================================================================
+// Firestore Projects, Versions & Public Read-Only Shares (Backend-Only DB)
+// ============================================================================
+
+export const EditedMapSchema = z.record(z.string(), z.boolean()).default({});
+export type EditedMap = z.infer<typeof EditedMapSchema>;
+
+export const SaveProjectRequestSchema = z.object({
+  brief: ProjectBriefSchema,
+  baseline: ProjectBriefSchema,
+  editedMap: EditedMapSchema,
+});
+export type SaveProjectRequest = z.infer<typeof SaveProjectRequestSchema>;
+
+export const UpdateProjectVersionRequestSchema = z.object({
+  brief: ProjectBriefSchema,
+  editedMap: EditedMapSchema,
+});
+export type UpdateProjectVersionRequest = z.infer<typeof UpdateProjectVersionRequestSchema>;
+
+export const CreateShareRequestSchema = z.object({
+  version: z.number().int().positive(),
+});
+export type CreateShareRequest = z.infer<typeof CreateShareRequestSchema>;
+
+export const CompareVersionsRequestSchema = z.object({
+  fromVersion: z.number().int().positive(),
+  toVersion: z.number().int().positive(),
+});
+export type CompareVersionsRequest = z.infer<typeof CompareVersionsRequestSchema>;
+
+export const ProjectVersionSummarySchema = z.object({
+  version: z.number().int().positive(),
+  title: z.string().min(1),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ProjectVersionSummary = z.infer<typeof ProjectVersionSummarySchema>;
+
+export const ProjectVersionRecordSchema = z.object({
+  projectId: z.string().min(1),
+  version: z.number().int().positive(),
+  title: z.string().min(1),
+  originalRequest: z.string().min(1),
+  brief: ProjectBriefSchema,
+  baseline: ProjectBriefSchema,
+  editedMap: EditedMapSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ProjectVersionRecord = z.infer<typeof ProjectVersionRecordSchema>;
+
+export const CreateProjectResponseSchema = z.object({
+  projectId: z.string().min(1),
+  editToken: z.string().min(1),
+  version: z.number().int().positive(),
+  title: z.string().min(1),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type CreateProjectResponse = z.infer<typeof CreateProjectResponseSchema>;
+
+export const ListVersionsResponseSchema = z.object({
+  projectId: z.string().min(1),
+  title: z.string().min(1),
+  latestVersion: z.number().int().positive(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  versions: z.array(ProjectVersionSummarySchema),
+});
+export type ListVersionsResponse = z.infer<typeof ListVersionsResponseSchema>;
+
+export const CompareVersionsResponseSchema = z.object({
+  projectId: z.string().min(1),
+  fromVersion: z.number().int().positive(),
+  toVersion: z.number().int().positive(),
+  originalRequest: z.string().min(1),
+  updatedRequest: z.string().min(1),
+  comparison: ScopeComparisonResultSchema,
+});
+export type CompareVersionsResponse = z.infer<typeof CompareVersionsResponseSchema>;
+
+export const CreateShareResponseSchema = z.object({
+  shareId: z.string().min(1),
+  projectId: z.string().min(1),
+  version: z.number().int().positive(),
+  createdAt: z.string(),
+});
+export type CreateShareResponse = z.infer<typeof CreateShareResponseSchema>;
+
+export const SharedBriefResponseSchema = z.object({
+  shareId: z.string().min(1),
+  projectId: z.string().min(1),
+  version: z.number().int().positive(),
+  title: z.string().min(1),
+  originalRequest: z.string().min(1),
+  brief: ProjectBriefSchema,
+  editedMap: EditedMapSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type SharedBriefResponse = z.infer<typeof SharedBriefResponseSchema>;

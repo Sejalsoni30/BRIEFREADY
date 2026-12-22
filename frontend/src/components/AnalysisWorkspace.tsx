@@ -9,6 +9,7 @@ import {
   CloudOff,
   Copy,
   Download,
+  ExternalLink,
   History,
   AlertTriangle,
   HelpCircle,
@@ -20,7 +21,9 @@ import {
   Quote,
   Radar,
   RotateCcw,
+  Save,
   Scale,
+  Share2,
   Sparkles,
   Trash2,
   FileSearch,
@@ -28,6 +31,7 @@ import {
   ListChecks,
   Lock,
   Unlock,
+  X,
   XCircle,
   Info,
 } from 'lucide-react';
@@ -52,6 +56,7 @@ import type {
   PipelineStageStatus,
   PriorityLevel,
   ProjectBrief,
+  ProjectVersionSummary,
   QuestionPriority,
   RequirementCategory,
   ScopeComparisonResult,
@@ -59,20 +64,29 @@ import type {
 import { EXAMPLE_PRESETS, DEMO_EXAMPLE_BRIEF } from '../data/examplePresets.js';
 import { apiUrl } from '../lib/api.js';
 import {
-  deleteBriefFromCloud,
-  isCloudDbEnabled,
-  loadBriefFromCloud,
-  loadLocalBriefIndex,
-  makeCloudSafeBriefId,
-  saveBriefToCloud,
-  type CloudSyncStatus,
-  type SavedBriefIndexEntry,
-} from '../lib/briefStore.js';
+  compareCloudVersions,
+  createCloudProject,
+  createCloudShare,
+  createCloudVersion,
+  getCloudVersion,
+  listCloudVersions,
+  loadActiveProjectState,
+  loadLocalProjectsIndex,
+  removeLocalProjectRef,
+  saveActiveProjectState,
+  updateCloudVersion,
+  upsertLocalProjectRef,
+  type ActiveProjectState,
+  type LocalProjectRef,
+} from '../lib/projectApi.js';
+
+type CloudSyncStatus = 'idle' | 'saving' | 'synced' | 'error';
 
 interface AnalysisWorkspaceProps {
   initialBrief: ProjectBrief | null;
   backendHealthy: boolean | null;
   backendWaking?: boolean;
+  dbConfigured?: boolean;
   onBackToLanding: () => void;
 }
 
@@ -133,6 +147,7 @@ export default function AnalysisWorkspace({
   initialBrief,
   backendHealthy,
   backendWaking = false,
+  dbConfigured = false,
   onBackToLanding,
 }: AnalysisWorkspaceProps) {
   const [requestText, setRequestText] = useState<string>(
@@ -158,13 +173,20 @@ export default function AnalysisWorkspace({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [unlockNewRequest, setUnlockNewRequest] = useState(false);
-  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
-    isCloudDbEnabled() ? 'idle' : 'disabled'
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>('idle');
+  const [activeProject, setActiveProject] = useState<ActiveProjectState | null>(() =>
+    initialBrief ? null : loadActiveProjectState()
   );
-  const [savedBriefs, setSavedBriefs] = useState<SavedBriefIndexEntry[]>(() =>
-    loadLocalBriefIndex()
+  const [savedProjects, setSavedProjects] = useState<LocalProjectRef[]>(() =>
+    loadLocalProjectsIndex()
   );
+  const [projectVersions, setProjectVersions] = useState<ProjectVersionSummary[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [shareModalUrl, setShareModalUrl] = useState<string | null>(null);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [savingNewVersion, setSavingNewVersion] = useState(false);
+  const [compareFromVer, setCompareFromVer] = useState<number>(1);
+  const [compareToVer, setCompareToVer] = useState<number>(2);
   const cloudSyncReadyRef = useRef(false);
   const cloudSaveTimerRef = useRef<number | null>(null);
 
@@ -267,89 +289,241 @@ export default function AnalysisWorkspace({
     }
   }, [brief, editedMap, baselineBrief]);
 
-  // Debounced auto-sync edits of saved/analyzed briefs to Cloud Firestore
+  // Load version list when an active cloud project is restored/selected
   useEffect(() => {
-    if (!isCloudDbEnabled() || !brief || !baselineBrief || baselineBrief.id !== brief.id) {
+    if (!activeProject) {
+      setProjectVersions([]);
+      return;
+    }
+    saveActiveProjectState(activeProject);
+    listCloudVersions(activeProject.projectId, activeProject.editToken)
+      .then((res) => {
+        setProjectVersions(res.versions);
+        if (res.versions.length >= 2) {
+          setCompareFromVer(res.versions[0].version);
+          setCompareToVer(res.versions[res.versions.length - 1].version);
+        }
+        setCloudStatus('synced');
+      })
+      .catch(() => {
+        // Keep local copy safely usable if backend is waking up
+      });
+  }, [activeProject?.projectId, activeProject?.version]);
+
+  // Debounced auto-sync inline edits to the active saved project version via backend
+  useEffect(() => {
+    if (!activeProject || !brief || !baselineBrief || baselineBrief.id !== brief.id) {
       return;
     }
     if (!cloudSyncReadyRef.current) {
       cloudSyncReadyRef.current = true;
       return;
     }
-    // Skip auto-uploading unedited demo examples
-    if (
-      brief.id.startsWith('example-brief') &&
-      Object.keys(editedMap).length === 0
-    ) {
-      return;
-    }
 
     if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current);
     cloudSaveTimerRef.current = window.setTimeout(async () => {
       setCloudStatus('saving');
-      const res = await saveBriefToCloud({ brief, baseline: baselineBrief, editedMap });
-      if (res.ok) {
+      try {
+        const updated = await updateCloudVersion(
+          activeProject.projectId,
+          activeProject.version,
+          activeProject.editToken,
+          { brief, editedMap }
+        );
+        setSavedProjects(
+          upsertLocalProjectRef({
+            projectId: activeProject.projectId,
+            editToken: activeProject.editToken,
+            title: updated.title,
+            latestVersion: Math.max(
+              activeProject.version,
+              projectVersions.length || activeProject.version
+            ),
+            updatedAt: updated.updatedAt,
+          })
+        );
         setCloudStatus('synced');
-        setSavedBriefs(loadLocalBriefIndex());
-      } else {
+      } catch {
         setCloudStatus('error');
       }
-    }, 900);
+    }, 1000);
 
     return () => {
       if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current);
     };
-  }, [brief, baselineBrief, editedMap]);
+  }, [brief, editedMap]);
 
-  const triggerCloudSave = async (
-    targetBrief: ProjectBrief,
-    targetBaseline: ProjectBrief,
-    targetEdited: Record<string, boolean>,
-    toastOnSuccess = false
-  ) => {
-    if (!isCloudDbEnabled()) return;
+  // Step 2: Save project (creates version 1 in Firestore via backend, returns projectId + editToken)
+  const handleSaveProject = async () => {
+    if (!brief || !baselineBrief) return;
     setCloudStatus('saving');
-    const res = await saveBriefToCloud({
-      brief: targetBrief,
-      baseline: targetBaseline,
-      editedMap: targetEdited,
-    });
-    if (res.ok) {
+    try {
+      const created = await createCloudProject({ brief, baseline: baselineBrief, editedMap });
+      const nextActive: ActiveProjectState = {
+        projectId: created.projectId,
+        editToken: created.editToken,
+        version: created.version,
+      };
+      cloudSyncReadyRef.current = false;
+      setActiveProject(nextActive);
+      saveActiveProjectState(nextActive);
+      setBrief({ ...brief, id: created.projectId });
+      setBaselineBrief({ ...baselineBrief, id: created.projectId });
+      setSavedProjects(
+        upsertLocalProjectRef({
+          projectId: created.projectId,
+          editToken: created.editToken,
+          title: created.title,
+          latestVersion: 1,
+          updatedAt: created.updatedAt,
+        })
+      );
       setCloudStatus('synced');
-      setSavedBriefs(loadLocalBriefIndex());
-      if (toastOnSuccess) showToast('Saved brief to Cloud Firestore');
-    } else {
+      showToast('Project saved to Firestore (v1)');
+    } catch (err: unknown) {
       setCloudStatus('error');
-      if (toastOnSuccess) {
-        showToast('Cloud save unavailable — kept safely in browser storage');
-      }
+      showToast(err instanceof Error ? err.message : 'Could not save project');
     }
   };
 
-  const handleOpenSavedBrief = async (entry: SavedBriefIndexEntry) => {
+  const handleOpenSavedProject = async (ref: LocalProjectRef, version?: number) => {
     setHistoryOpen(false);
-    const loaded = await loadBriefFromCloud(entry.id);
-    if (!loaded) {
-      showToast('Could not load brief from Cloud Firestore');
+    try {
+      const targetVersion = version ?? ref.latestVersion;
+      const loaded = await getCloudVersion(ref.projectId, targetVersion, ref.editToken);
+      cloudSyncReadyRef.current = false;
+      setBrief(loaded.brief);
+      setBaselineBrief(loaded.baseline);
+      setEditedMap(loaded.editedMap ?? {});
+      setRequestText(loaded.originalRequest);
+      setActiveProject({
+        projectId: ref.projectId,
+        editToken: ref.editToken,
+        version: loaded.version,
+      });
+      setUnlockNewRequest(false);
+      cancelActiveEdit();
+      setHasPipelineRun(false);
+      setActiveTab('overview');
+      setCloudStatus('synced');
+      showToast(`Loaded "${loaded.title}" (v${loaded.version})`);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Could not load project');
+    }
+  };
+
+  const handleForgetLocalProject = (projectId: string) => {
+    setSavedProjects(removeLocalProjectRef(projectId));
+    if (activeProject?.projectId === projectId) {
+      setActiveProject(null);
+      saveActiveProjectState(null);
+    }
+    showToast('Removed project from this browser list');
+  };
+
+  // Step 3: Analyze updated request, save as version N+1, and compare against previous version
+  const handleSaveNewVersionAndCompare = async () => {
+    if (!activeProject || updatedRequestText.trim().length < 10) {
+      setCompareError('Enter at least 10 characters for the updated client request.');
       return;
     }
-    cloudSyncReadyRef.current = false;
-    setBrief(loaded.brief);
-    setBaselineBrief(loaded.baseline);
-    setEditedMap(loaded.editedMap ?? {});
-    setRequestText(loaded.originalRequest);
-    setUnlockNewRequest(false);
-    cancelActiveEdit();
-    setHasPipelineRun(false);
-    setActiveTab('overview');
-    setCloudStatus('synced');
-    showToast(`Loaded "${entry.title}"`);
+    setSavingNewVersion(true);
+    setCompareError(null);
+    try {
+      // Run the 9-stage pipeline on the updated request
+      const analyzeRes = await fetch(apiUrl('/api/analyze'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestText: updatedRequestText }),
+      });
+      if (!analyzeRes.ok) {
+        const err = (await analyzeRes.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || `Analysis failed (HTTP ${analyzeRes.status})`);
+      }
+      const newBrief = (await analyzeRes.json()) as ProjectBrief;
+
+      // Save as next version in Firestore via backend
+      const savedVer = await createCloudVersion(activeProject.projectId, activeProject.editToken, {
+        brief: newBrief,
+        baseline: newBrief,
+        editedMap: {},
+      });
+
+      const previousVersion = activeProject.version;
+      setSavedProjects(
+        upsertLocalProjectRef({
+          projectId: activeProject.projectId,
+          editToken: activeProject.editToken,
+          title: savedVer.title,
+          latestVersion: savedVer.version,
+          updatedAt: savedVer.updatedAt,
+        })
+      );
+
+      // Refresh versions list & compare previous vs new version from Firestore
+      const verList = await listCloudVersions(activeProject.projectId, activeProject.editToken);
+      setProjectVersions(verList.versions);
+      setCompareFromVer(previousVersion);
+      setCompareToVer(savedVer.version);
+
+      const cmpRes = await compareCloudVersions(
+        activeProject.projectId,
+        activeProject.editToken,
+        previousVersion,
+        savedVer.version
+      );
+      setCompareResult(cmpRes.comparison);
+      showToast(`Saved version ${savedVer.version} & compared with v${previousVersion}`);
+    } catch (err: unknown) {
+      setCompareError(err instanceof Error ? err.message : 'Failed to save new version');
+    } finally {
+      setSavingNewVersion(false);
+    }
   };
 
-  const handleDeleteSavedBrief = async (id: string) => {
-    await deleteBriefFromCloud(id);
-    setSavedBriefs(loadLocalBriefIndex());
-    showToast('Removed brief from saved history');
+  const handleCompareSavedVersions = async () => {
+    if (!activeProject || compareFromVer === compareToVer) {
+      setCompareError('Choose two different saved versions to compare.');
+      return;
+    }
+    setCompareLoading(true);
+    setCompareError(null);
+    try {
+      const res = await compareCloudVersions(
+        activeProject.projectId,
+        activeProject.editToken,
+        compareFromVer,
+        compareToVer
+      );
+      setCompareResult(res.comparison);
+      showToast(`Compared v${compareFromVer} vs v${compareToVer} from Firestore`);
+    } catch (err: unknown) {
+      setCompareError(err instanceof Error ? err.message : 'Comparison failed');
+    } finally {
+      setCompareLoading(false);
+    }
+  };
+
+  // Step 4: Create a public read-only share link via backend
+  const handleCreateShareLink = async () => {
+    if (!activeProject) {
+      showToast('Click "Save project" first to generate a share link');
+      return;
+    }
+    setShareLoading(true);
+    try {
+      const share = await createCloudShare(
+        activeProject.projectId,
+        activeProject.version,
+        activeProject.editToken
+      );
+      const url = `${window.location.origin}/share/${share.shareId}`;
+      setShareModalUrl(url);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Could not create share link');
+    } finally {
+      setShareLoading(false);
+    }
   };
 
   const cancelActiveEdit = () => {
@@ -364,14 +538,16 @@ export default function AnalysisWorkspace({
     setEditingCriterion(null);
   };
 
-  const applyNewBriefSession = (data: ProjectBrief, persistToCloud = false) => {
-    const safeId = persistToCloud ? makeCloudSafeBriefId(data.id) : data.id;
-    const normalized: ProjectBrief = { ...structuredClone(data), id: safeId };
+  const applyNewBriefSession = (data: ProjectBrief) => {
+    const normalized: ProjectBrief = structuredClone(data);
     const baseClone = structuredClone(normalized);
     cloudSyncReadyRef.current = false;
     setBrief(normalized);
     setBaselineBrief(baseClone);
     setEditedMap({});
+    setActiveProject(null);
+    saveActiveProjectState(null);
+    setProjectVersions([]);
     setRequestText(normalized.originalRequest);
     setUnlockNewRequest(false);
     cancelActiveEdit();
@@ -380,9 +556,6 @@ export default function AnalysisWorkspace({
       localStorage.setItem(`briefready_edits_${normalized.id}`, JSON.stringify({}));
     } catch {
       // Ignore storage quota errors
-    }
-    if (persistToCloud && isCloudDbEnabled()) {
-      void triggerCloudSave(normalized, baseClone, {});
     }
   };
 
@@ -594,17 +767,17 @@ export default function AnalysisWorkspace({
               throw new Error(errPayload.error || 'Pipeline stage failed');
             } else if (eventLine === 'complete') {
               const data = JSON.parse(dataLine) as ProjectBrief;
-              applyNewBriefSession(data, true);
+              applyNewBriefSession(data);
               setActiveTab('overview');
-              showToast('Analysis complete — ready to edit and export');
+              showToast('Analysis complete — click Save project to persist to Firestore');
             }
           }
         }
       } else {
         const data = (await response.json()) as ProjectBrief;
-        applyNewBriefSession(data, true);
+        applyNewBriefSession(data);
         setActiveTab('overview');
-        showToast('Analysis complete — ready to edit and export');
+        showToast('Analysis complete — click Save project to persist to Firestore');
       }
     } catch (err: unknown) {
       const raw = err instanceof Error ? err.message : 'Unable to reach analysis service.';
@@ -645,6 +818,9 @@ export default function AnalysisWorkspace({
     setBrief(null);
     setBaselineBrief(null);
     setEditedMap({});
+    setActiveProject(null);
+    saveActiveProjectState(null);
+    setProjectVersions([]);
     setUnlockNewRequest(false);
     cancelActiveEdit();
     setErrorMessage(null);
@@ -1229,8 +1405,9 @@ export default function AnalysisWorkspace({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            {isCloudDbEnabled() && (
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {/* Saved Projects & Versions Popover */}
+            {(dbConfigured || savedProjects.length > 0) && (
               <div className="relative">
                 <button
                   type="button"
@@ -1244,7 +1421,7 @@ export default function AnalysisWorkspace({
                       ? 'border-[#D99A32]/40 bg-[#D99A32]/10 text-[#D99A32]'
                       : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#172554]'
                   }`}
-                  title="Cloud Firestore sync & saved briefs"
+                  title="Saved projects in Firestore (via backend)"
                 >
                   {cloudStatus === 'error' ? (
                     <CloudOff className="h-3.5 w-3.5" />
@@ -1252,17 +1429,17 @@ export default function AnalysisWorkspace({
                     <Cloud className="h-3.5 w-3.5 text-[#3978E8]" />
                   )}
                   <span className="hidden md:inline">
-                    {cloudStatus === 'saving'
-                      ? 'Syncing...'
-                      : cloudStatus === 'synced'
-                      ? 'Cloud Saved'
-                      : cloudStatus === 'error'
-                      ? 'Local Only'
-                      : 'Saved Briefs'}
+                    {activeProject
+                      ? cloudStatus === 'saving'
+                        ? `Saving v${activeProject.version}...`
+                        : cloudStatus === 'error'
+                        ? `Local · v${activeProject.version}`
+                        : `Saved · v${activeProject.version}`
+                      : 'Projects'}
                   </span>
-                  {savedBriefs.length > 0 && (
+                  {savedProjects.length > 0 && (
                     <span className="rounded-full bg-[#3978E8]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#3978E8]">
-                      {savedBriefs.length}
+                      {savedProjects.length}
                     </span>
                   )}
                 </button>
@@ -1272,54 +1449,74 @@ export default function AnalysisWorkspace({
                     <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#172554]">
                         <History className="h-3.5 w-3.5 text-[#3978E8]" />
-                        Saved in Firestore
+                        Saved Projects
                       </span>
-                      {brief && baselineBrief && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const safeId = makeCloudSafeBriefId(brief.id);
-                            const nextBrief = { ...brief, id: safeId };
-                            const nextBase = { ...baselineBrief, id: safeId };
-                            setBrief(nextBrief);
-                            setBaselineBrief(nextBase);
-                            void triggerCloudSave(nextBrief, nextBase, editedMap, true);
-                          }}
-                          className="rounded-md bg-[#3978E8]/10 px-2 py-1 text-[10px] font-semibold text-[#3978E8] hover:bg-[#3978E8]/20"
-                        >
-                          Save Current
-                        </button>
+                      {activeProject && projectVersions.length > 1 && (
+                        <span className="text-[10px] font-medium text-[#64748B]">
+                          {projectVersions.length} versions
+                        </span>
                       )}
                     </div>
-                    {savedBriefs.length === 0 ? (
+
+                    {activeProject && projectVersions.length > 1 && (
+                      <div className="flex flex-wrap gap-1 pb-2 border-b border-[#E2E8F0]">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] w-full">
+                          Active Project Versions
+                        </span>
+                        {projectVersions.map((v) => {
+                          const ref = savedProjects.find(
+                            (p) => p.projectId === activeProject.projectId
+                          );
+                          return (
+                            <button
+                              key={v.version}
+                              type="button"
+                              onClick={() =>
+                                ref && void handleOpenSavedProject(ref, v.version)
+                              }
+                              className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                                activeProject.version === v.version
+                                  ? 'border-[#3978E8] bg-[#3978E8] text-white'
+                                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#172554] hover:border-[#3978E8]/40'
+                              }`}
+                            >
+                              v{v.version}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {savedProjects.length === 0 ? (
                       <p className="text-xs text-[#64748B] py-2">
-                        No saved briefs yet. Run an analysis or click &ldquo;Save Current&rdquo;
-                        to persist to Cloud Firestore.
+                        No saved projects yet. Analyze a request and click{' '}
+                        <strong>Save project</strong> to store it in Firestore.
                       </p>
                     ) : (
                       <ul className="max-h-56 overflow-y-auto space-y-1.5">
-                        {savedBriefs.map((entry) => (
+                        {savedProjects.map((entry) => (
                           <li
-                            key={entry.id}
+                            key={entry.projectId}
                             className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2"
                           >
                             <button
                               type="button"
-                              onClick={() => void handleOpenSavedBrief(entry)}
+                              onClick={() => void handleOpenSavedProject(entry)}
                               className="text-left min-w-0 flex-1"
                             >
                               <div className="text-xs font-semibold text-[#172554] truncate hover:text-[#3978E8]">
                                 {entry.title}
                               </div>
                               <div className="text-[10px] text-[#64748B]">
+                                v{entry.latestVersion} ·{' '}
                                 {new Date(entry.updatedAt).toLocaleString()}
                               </div>
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleDeleteSavedBrief(entry.id)}
+                              onClick={() => handleForgetLocalProject(entry.projectId)}
                               className="text-[#94A3B8] hover:text-[#DC5555] shrink-0 p-1"
-                              title="Remove saved brief"
+                              title="Remove from browser list"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1333,7 +1530,7 @@ export default function AnalysisWorkspace({
             )}
 
             <span
-              className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
+              className={`hidden lg:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
                 backendHealthy
                   ? 'border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A]'
                   : backendWaking
@@ -1359,6 +1556,29 @@ export default function AnalysisWorkspace({
 
             {brief && (
               <>
+                {!activeProject ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveProject()}
+                    disabled={cloudStatus === 'saving'}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#3978E8]/35 bg-[#3978E8]/10 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#3978E8] hover:bg-[#3978E8]/20 disabled:opacity-50 transition-colors"
+                    title="Save project to Firestore (creates v1 + private edit token)"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    <span>{cloudStatus === 'saving' ? 'Saving...' : 'Save project'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateShareLink()}
+                    disabled={shareLoading}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#69B9AD]/50 bg-[#69B9AD]/15 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#172554] hover:bg-[#69B9AD]/25 disabled:opacity-50 transition-colors"
+                    title="Create a read-only public link for your client"
+                  >
+                    <Share2 className="h-3.5 w-3.5 text-[#3978E8]" />
+                    <span>{shareLoading ? 'Sharing...' : 'Share'}</span>
+                  </button>
+                )}
                 <button
                   onClick={handleExportJson}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#172554] hover:bg-[#F8FAFC] transition-colors"
@@ -3084,14 +3304,61 @@ export default function AnalysisWorkspace({
 
                   {activeTab === 'compare' && (
                     <div className="space-y-4">
+                      {activeProject && projectVersions.length >= 2 && (
+                        <div className="rounded-xl border border-[#69B9AD]/45 bg-[#69B9AD]/10 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-[#172554]">
+                              Compare Saved Firestore Versions
+                            </span>
+                            <span className="font-mono text-[11px] text-[#64748B]">
+                              {projectVersions.length} versions stored
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              value={compareFromVer}
+                              onChange={(e) => setCompareFromVer(Number(e.target.value))}
+                              className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#172554]"
+                            >
+                              {projectVersions.map((v) => (
+                                <option key={`from-${v.version}`} value={v.version}>
+                                  v{v.version} — {v.title.slice(0, 28)}
+                                </option>
+                              ))}
+                            </select>
+                            <ArrowRight className="h-3.5 w-3.5 text-[#3978E8]" />
+                            <select
+                              value={compareToVer}
+                              onChange={(e) => setCompareToVer(Number(e.target.value))}
+                              className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#172554]"
+                            >
+                              {projectVersions.map((v) => (
+                                <option key={`to-${v.version}`} value={v.version}>
+                                  v{v.version} — {v.title.slice(0, 28)}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => void handleCompareSavedVersions()}
+                              disabled={compareLoading}
+                              className="rounded-lg bg-[#3978E8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#2d68d4] disabled:opacity-50"
+                            >
+                              {compareLoading ? 'Comparing...' : 'Compare Saved'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-3 shadow-sm">
                         <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
                           <Scale className="h-4 w-4 text-[#3978E8]" />
                           Scope Change Comparison
                         </div>
                         <p className="text-xs text-[#64748B]">
-                          Paste an updated client request below to compare it against the original
-                          request on the left.
+                          {activeProject
+                            ? `Paste the client's reply below to save it as version ${(projectVersions.length || activeProject.version) + 1} in Firestore and compare it against v${activeProject.version}.`
+                            : 'Paste an updated client request below to compare it against the original request on the left. (Click "Save project" in the header to store version history.)'}
                         </p>
                         <textarea
                           value={updatedRequestText}
@@ -3100,13 +3367,32 @@ export default function AnalysisWorkspace({
                           placeholder="Paste the updated client message here..."
                           className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-sm text-[#172554] placeholder:text-[#94A3B8] focus:border-[#3978E8] focus:bg-white focus:outline-none font-mono"
                         />
-                        <button
-                          onClick={handleCompareScopes}
-                          disabled={compareLoading}
-                          className="rounded-lg bg-[#3978E8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2d68d4] disabled:opacity-50"
-                        >
-                          {compareLoading ? 'Comparing...' : 'Compare Scope Versions'}
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          {activeProject && (
+                            <button
+                              type="button"
+                              onClick={() => void handleSaveNewVersionAndCompare()}
+                              disabled={savingNewVersion || compareLoading}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#3978E8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2d68d4] disabled:opacity-50"
+                            >
+                              <Save className="h-3.5 w-3.5" />
+                              {savingNewVersion
+                                ? 'Analyzing & Saving...'
+                                : `Save as v${(projectVersions.length || activeProject.version) + 1} & Compare`}
+                            </button>
+                          )}
+                          <button
+                            onClick={handleCompareScopes}
+                            disabled={compareLoading || savingNewVersion}
+                            className={`rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-50 ${
+                              activeProject
+                                ? 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#172554] hover:bg-white'
+                                : 'bg-[#3978E8] text-white hover:bg-[#2d68d4]'
+                            }`}
+                          >
+                            {compareLoading ? 'Comparing...' : 'Quick Compare'}
+                          </button>
+                        </div>
                         {compareError && <p className="text-xs text-[#D99A32]">{compareError}</p>}
                       </div>
 
@@ -3166,6 +3452,78 @@ export default function AnalysisWorkspace({
         </section>
       </div>
       <ToastNotification message={toastMessage} />
+
+      {/* Share Read-Only Client Link Modal */}
+      <AnimatePresence>
+        {shareModalUrl && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#172554]/30 backdrop-blur-sm p-4"
+            onClick={() => setShareModalUrl(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-[#172554]">Share Read-Only Brief</h3>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Anyone with this link can view version {activeProject?.version ?? 1} read-only
+                    — no login required and no edit access.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShareModalUrl(null)}
+                  className="rounded-lg border border-[#E2E8F0] p-1 text-[#64748B] hover:text-[#172554]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2">
+                <input
+                  readOnly
+                  value={shareModalUrl}
+                  className="flex-1 bg-transparent font-mono text-xs text-[#172554] focus:outline-none truncate"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleCopy(shareModalUrl, 'share-url', 'Copied share link to clipboard')
+                  }
+                  className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#3978E8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2d68d4]"
+                >
+                  {copiedKey === 'share-url' ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedKey === 'share-url' ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <a
+                  href={shareModalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#172554] hover:border-[#3978E8]/40"
+                >
+                  Open Read-Only View
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
