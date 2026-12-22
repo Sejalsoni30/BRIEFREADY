@@ -42,7 +42,7 @@ export function createApp(
       llmConfigured: Boolean(
         env.GEMINI_API_KEY && env.GEMINI_API_KEY !== 'your_gemini_api_key_here'
       ),
-      dbConfigured: Boolean(projectRepository) || isFirestoreConfigured(),
+      dbConfigured: isFirestoreConfigured(),
       model: env.GEMINI_MODEL,
     });
   });
