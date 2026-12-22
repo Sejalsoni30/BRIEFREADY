@@ -6,17 +6,45 @@ import { AppError } from '../middleware/errorHandler.js';
 let cachedApp: App | null = null;
 let cachedDb: Firestore | null = null;
 
+function unwrapQuotes(value: string): string {
+  const s = value.trim();
+  if (
+    (s.startsWith('"') && s.endsWith('"')) ||
+    (s.startsWith("'") && s.endsWith("'"))
+  ) {
+    return s.slice(1, -1).trim();
+  }
+  return s;
+}
+
 function parseServiceAccount(raw: string): ServiceAccount | null {
-  const trimmed = raw.trim();
+  let trimmed = unwrapQuotes(raw);
   if (!trimmed) return null;
 
   try {
     // Support either raw JSON or base64-encoded JSON in Render environment variables
-    const jsonText = trimmed.startsWith('{')
+    const candidate = trimmed.startsWith('{')
       ? trimmed
-      : Buffer.from(trimmed, 'base64').toString('utf8');
-    const parsed = JSON.parse(jsonText) as ServiceAccount;
-    return parsed;
+      : Buffer.from(trimmed.replace(/\s+/g, ''), 'base64').toString('utf8').trim();
+    const jsonText = unwrapQuotes(candidate);
+    const parsed = JSON.parse(jsonText) as ServiceAccount & {
+      client_email?: string;
+      private_key?: string;
+      project_id?: string;
+    };
+
+    const privateKey = parsed.private_key ?? parsed.privateKey;
+    const clientEmail = parsed.client_email ?? parsed.clientEmail;
+    if (!privateKey || !clientEmail) return null;
+
+    // Normalize escaped \n sequences inside private keys
+    const normalizedKey = privateKey.replace(/\\n/g, '\n');
+    return {
+      ...parsed,
+      privateKey: normalizedKey,
+      clientEmail,
+      projectId: parsed.project_id ?? parsed.projectId,
+    };
   } catch {
     return null;
   }
@@ -32,11 +60,14 @@ export function isFirestoreConfigured(): boolean {
 export function getAdminFirestore(): Firestore {
   if (cachedDb) return cachedDb;
 
+  const hasRawEnv = env.FIREBASE_SERVICE_ACCOUNT_JSON.trim().length > 0;
   const serviceAccount = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
   if (!serviceAccount && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
     throw new AppError(
       503,
-      'Cloud Firestore is not configured on the backend. Add FIREBASE_SERVICE_ACCOUNT_JSON in Render/backend environment variables.',
+      hasRawEnv
+        ? 'FIREBASE_SERVICE_ACCOUNT_JSON is set but could not be parsed as valid service-account JSON or base64.'
+        : 'Cloud Firestore is not configured on the backend. Add FIREBASE_SERVICE_ACCOUNT_JSON in Render/backend environment variables.',
       'DB_UNAVAILABLE'
     );
   }

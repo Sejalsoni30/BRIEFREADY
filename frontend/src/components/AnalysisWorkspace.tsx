@@ -368,9 +368,23 @@ export default function AnalysisWorkspace({
     };
   }, [brief, editedMap]);
 
-  // Step 2: Save project (creates version 1 in Firestore via backend, returns projectId + editToken)
+  // Step 2: Save project (creates version 1 in Firestore via backend when dbConfigured; saves locally otherwise to avoid 503 errors)
   const handleSaveProject = async () => {
     if (!brief || !baselineBrief) return;
+    if (!dbConfigured) {
+      try {
+        localStorage.setItem('briefready_saved_brief', JSON.stringify(brief));
+        localStorage.setItem(`briefready_baseline_${brief.id}`, JSON.stringify(baselineBrief));
+        localStorage.setItem(`briefready_edits_${brief.id}`, JSON.stringify(editedMap));
+      } catch {
+        // Ignore storage quota errors
+      }
+      setCloudStatus('idle');
+      showToast(
+        'Saved locally in browser · Add FIREBASE_SERVICE_ACCOUNT_JSON on Render to enable Firestore cloud save'
+      );
+      return;
+    }
     setCloudStatus('saving');
     try {
       const created = await createCloudProject({ brief, baseline: baselineBrief, editedMap });
@@ -1740,11 +1754,25 @@ export default function AnalysisWorkspace({
                     type="button"
                     onClick={() => void handleSaveProject()}
                     disabled={cloudStatus === 'saving'}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#3978E8]/35 bg-[#3978E8]/10 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#3978E8] hover:bg-[#3978E8]/20 disabled:opacity-50 transition-colors"
-                    title="Save project to Firestore (creates v1 + private edit token)"
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 py-1.5 text-xs font-semibold disabled:opacity-50 transition-colors ${
+                      dbConfigured
+                        ? 'border-[#3978E8]/35 bg-[#3978E8]/10 text-[#3978E8] hover:bg-[#3978E8]/20'
+                        : 'border-[#D99A32]/40 bg-[#D99A32]/10 text-[#B45309] hover:bg-[#D99A32]/20'
+                    }`}
+                    title={
+                      dbConfigured
+                        ? 'Save project to Firestore (creates v1 + private edit token)'
+                        : 'Cloud Firestore is not configured on Render yet — click to save locally in your browser'
+                    }
                   >
                     <Save className="h-3.5 w-3.5" />
-                    <span>{cloudStatus === 'saving' ? 'Saving...' : 'Save project'}</span>
+                    <span>
+                      {cloudStatus === 'saving'
+                        ? 'Saving...'
+                        : dbConfigured
+                        ? 'Save project'
+                        : 'Save locally'}
+                    </span>
                   </button>
                 ) : (
                   <button
